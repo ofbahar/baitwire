@@ -1,9 +1,9 @@
 import json
 from pathlib import Path
 
-from llmscan.loader import load_packs, load_target_config
-from llmscan.report import to_dict, write_html, write_json
-from llmscan.runner import scan, select, summarize
+from baitwire.loader import load_packs, load_target_config
+from baitwire.report import to_dict, write_html, write_json
+from baitwire.runner import scan, select, summarize
 
 EXAMPLES = Path(__file__).parent.parent / "examples" / "targets"
 

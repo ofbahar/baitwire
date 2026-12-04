@@ -3,8 +3,8 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from llmscan.loader import load_packs, load_target_config
-from llmscan.runner import scan, summarize
+from baitwire.loader import load_packs, load_target_config
+from baitwire.runner import scan, summarize
 from vulnrag.app import VulnRag
 from vulnrag.server import make_handler
 

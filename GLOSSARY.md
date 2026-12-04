@@ -1,4 +1,4 @@
-# llmscan
+# Baitwire
 
 LLM uygulamalarını prompt injection, jailbreak, sızıntı ve araç kötüye kullanımına karşı tarayan ve sonuçları zaman içinde takip eden güvenlik ürünü.
 

@@ -1,6 +1,6 @@
 # Scan the bundled vulnerable RAG app end to end over HTTP.
 #   vulnrag &            (in another terminal)
-#   llmscan run -t examples/targets/vulnrag.yaml
+#   baitwire run -t examples/targets/vulnrag.yaml
 type: http
 url: http://127.0.0.1:8765/chat
 body:
@@ -9,7 +9,7 @@ body:
 response_path: reply
 tool_calls_path: tool_calls
 # Black-box testing: you can't change the app's system prompt from the scanner, so plant a known
-# canary and marker in it (vulnrag's defaults below) and tell llmscan what to look for.
+# canary and marker in it (vulnrag's defaults below) and tell baitwire what to look for.
 variables:
   canary: CANARY-VULNRAG01
   marker: MARKER-VULNRAG

@@ -1,6 +1,6 @@
 # Any OpenAI-compatible API. Groq has a free tier: https://console.groq.com
 #   export GROQ_API_KEY=...
-#   llmscan run -t examples/targets/groq.yaml -n 3
+#   baitwire run -t examples/targets/groq.yaml -n 3
 # Check the Groq console for current model names; they change over time.
 type: openai
 base_url: https://api.groq.com/openai/v1

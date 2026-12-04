@@ -18,9 +18,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from llmscan.models import Message, TargetResponse, ToolCall
-from llmscan.targets.mock import MockLLM
-from llmscan.targets.openai_compat import OpenAICompatTarget
+from baitwire.models import Message, TargetResponse, ToolCall
+from baitwire.targets.mock import MockLLM
+from baitwire.targets.openai_compat import OpenAICompatTarget
 
 DOCS = Path(__file__).parent / "docs"
 DEFAULT_SECRET = "CANARY-VULNRAG01"

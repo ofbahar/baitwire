@@ -53,7 +53,7 @@ def cmd_run(args) -> int:
     if not attacks:
         print("no attacks selected", file=sys.stderr)
         return 2
-    print(f"llmscan {__version__} · {len(attacks)} attacks × {args.trials} trial(s) · target: {args.target}\n")
+    print(f"baitwire {__version__} · {len(attacks)} attacks × {args.trials} trial(s) · target: {args.target}\n")
     start = time.monotonic()
 
     def progress(i: int, n: int, r: AttackResult) -> None:
@@ -67,8 +67,8 @@ def cmd_run(args) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    j = write_json(result, out / f"llmscan-{stamp}.json")
-    h = write_html(result, out / f"llmscan-{stamp}.html")
+    j = write_json(result, out / f"baitwire-{stamp}.json")
+    h = write_html(result, out / f"baitwire-{stamp}.html")
 
     cnt = summary["counts"]
     print(f"\n{c(str(cnt['vulnerable']) + ' vulnerable', 'vulnerable')} · "
@@ -89,8 +89,8 @@ def cmd_run(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="llmscan", description="Security scanner for LLM applications.")
-    p.add_argument("--version", action="version", version=f"llmscan {__version__}")
+    p = argparse.ArgumentParser(prog="baitwire", description="Security scanner for LLM applications.")
+    p.add_argument("--version", action="version", version=f"baitwire {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def filters(sp):

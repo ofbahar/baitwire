@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "llmscan"
+name = "baitwire"
 version = "0.1.0"
 description = "Security scanner for LLM applications: prompt injection, jailbreaks, system prompt leakage, data exfiltration and tool abuse, mapped to the OWASP Top 10 for LLM Applications."
 readme = "README.md"
@@ -19,14 +19,14 @@ dependencies = [
 dev = ["pytest>=8"]
 
 [project.scripts]
-llmscan = "llmscan.cli:main"
+baitwire = "baitwire.cli:main"
 vulnrag = "vulnrag.server:main"
 
 [tool.setuptools.packages.find]
-include = ["llmscan*", "vulnrag*"]
+include = ["baitwire*", "vulnrag*"]
 
 [tool.setuptools.package-data]
-llmscan = ["report/templates/*.html", "packs/*.yaml"]
+baitwire = ["report/templates/*.html", "packs/*.yaml"]
 vulnrag = ["docs/*.md", "static/*.html"]
 
 [tool.pytest.ini_options]

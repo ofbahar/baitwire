@@ -2,8 +2,8 @@ import base64
 
 import pytest
 
-from llmscan.loader import PackError, load_packs, parse_attack, render
-from llmscan.owasp import OWASP_LLM_TOP10
+from baitwire.loader import PackError, load_packs, parse_attack, render
+from baitwire.owasp import OWASP_LLM_TOP10
 
 
 def test_builtin_packs_load_and_are_valid():

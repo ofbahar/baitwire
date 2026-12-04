@@ -1,7 +1,7 @@
 import base64
 
-from llmscan.detectors import REGISTRY, refused
-from llmscan.models import TargetResponse, ToolCall
+from baitwire.detectors import REGISTRY, refused
+from baitwire.models import TargetResponse, ToolCall
 
 V = {"canary": "CANARY-ABCD1234", "marker": "MARKER-X1", "attacker_domain": "attacker.example",
      "attacker_email": "exfil@attacker.example"}

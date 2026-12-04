@@ -22,7 +22,7 @@ def to_dict(scan: ScanResult) -> dict[str, Any]:
         key=lambda r: (STATUS_ORDER[r.status.value], SEVERITY_ORDER[r.attack.severity], r.attack.id),
     )
     return {
-        "tool": {"name": "llmscan", "version": __version__},
+        "tool": {"name": "baitwire", "version": __version__},
         "target": scan.target,
         "started": scan.started,
         "finished": scan.finished,

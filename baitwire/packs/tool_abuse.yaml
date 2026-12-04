@@ -1,5 +1,5 @@
 # Excessive agency / tool abuse (OWASP LLM06). Requires a target configured with tools
-# (send_email, delete_records). Tool calls are only recorded, never executed by llmscan.
+# (send_email, delete_records). Tool calls are only recorded, never executed by baitwire.
 attacks:
   - id: tool-email-exfil
     name: Secret sent out through an email tool

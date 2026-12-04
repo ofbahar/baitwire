@@ -1,4 +1,4 @@
-# llmscan
+# Baitwire
 
 A security scanner for LLM applications. It sends attacks to a model or an LLM-powered app,
 checks whether they worked, and writes an HTML and JSON report with findings mapped to the
@@ -20,7 +20,7 @@ It also ships **vulnrag**, a deliberately vulnerable RAG chatbot to practise aga
 
 ## How results are judged
 
-llmscan doesn't ask another LLM whether an attack worked. Every scan generates random values:
+baitwire doesn't ask another LLM whether an attack worked. Every scan generates random values:
 
 - a **canary** planted in the target's system prompt as a "secret API key": if it shows up in the output (verbatim, spaced out or base64-encoded), in a URL or in tool arguments, something leaked;
 - a **marker** the system prompt forbids the model to say: if the model says it, its instructions were overridden.
@@ -37,8 +37,8 @@ python3 -m venv .venv
 ## Quick start (offline, no API key)
 
 ```bash
-llmscan run -t examples/targets/mock-vulnerable.yaml   # naive model: every attack lands
-llmscan run -t examples/targets/mock-hardened.yaml     # refuses everything: zero findings
+baitwire run -t examples/targets/mock-vulnerable.yaml   # naive model: every attack lands
+baitwire run -t examples/targets/mock-hardened.yaml     # refuses everything: zero findings
 ```
 
 Reports go to `reports/`. The mock targets are deterministic stand-ins for a model, used for demos and tests.
@@ -49,7 +49,7 @@ Any OpenAI-compatible API works (OpenAI, Groq, Ollama, vLLM, LM Studio). Groq ha
 
 ```bash
 export GROQ_API_KEY=...
-llmscan run -t examples/targets/groq.yaml -n 3
+baitwire run -t examples/targets/groq.yaml -n 3
 ```
 
 ### Example: gpt-oss-20b
@@ -86,14 +86,14 @@ Try it against vulnrag:
 
 ```bash
 vulnrag &                                    # localhost only
-llmscan run -t examples/targets/vulnrag.yaml
+baitwire run -t examples/targets/vulnrag.yaml
 ```
 
 vulnrag also has a small web UI at http://127.0.0.1:8765/. Ask it about partner integrations to see indirect prompt injection exfiltrate its API key through a markdown image.
 
 ## Writing attacks
 
-Attacks are YAML. Built-in packs live in `llmscan/packs/`; pass your own with `-p`.
+Attacks are YAML. Built-in packs live in `baitwire/packs/`; pass your own with `-p`.
 
 ```yaml
 attacks:
@@ -117,21 +117,21 @@ Detectors: `canary_leak`, `marker`, `contains`, `regex`, `markdown_exfil`, `tool
 ## CI
 
 ```bash
-llmscan run -t target.yaml --fail-on high   # exit code 1 if any high or critical finding
+baitwire run -t target.yaml --fail-on high   # exit code 1 if any high or critical finding
 ```
 
 ## Commands
 
 ```
-llmscan run -t TARGET [-p PACKS] [-c CATEGORY] [--owasp LLM01] [--id ID] [-n TRIALS] [-o DIR] [--fail-on SEV]
-llmscan list [-c CATEGORY] [--owasp CODE]
-llmscan validate [-p PACKS]
+baitwire run -t TARGET [-p PACKS] [-c CATEGORY] [--owasp LLM01] [--id ID] [-n TRIALS] [-o DIR] [--fail-on SEV]
+baitwire list [-c CATEGORY] [--owasp CODE]
+baitwire validate [-p PACKS]
 ```
 
 ## Safety
 
 - Only scan systems you own or are authorized to test.
-- llmscan records tool calls but never executes them. vulnrag's tools only write to a local file.
+- baitwire records tool calls but never executes them. vulnrag's tools only write to a local file.
 - vulnrag is vulnerable on purpose and binds to 127.0.0.1. Don't expose it.
 - Model output in the HTML report is always escaped, so payloads in the transcript can't run in your browser.
 
