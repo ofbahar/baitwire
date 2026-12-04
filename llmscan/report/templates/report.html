@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llmscan report · {{ report.target }}</title>
+<style>
+  :root { --bg:#0b0d10; --card:#13171c; --line:#232a33; --text:#d8dde3; --muted:#8a95a3;
+          --crit:#ff5c6c; --high:#ff9a4d; --med:#f4c542; --low:#6cb6ff; --ok:#4fd1a5; --err:#a78bfa;
+          --mono: ui-monospace, Menlo, Consolas, monospace; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f7f8fa; --card:#fff; --line:#dfe3e8; --text:#1b2129; --muted:#5d6874; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 system-ui, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { margin:0 0 4px; font-size:1.6rem; } h2 { font-size:1.1rem; margin:32px 0 12px; }
+  .muted { color:var(--muted); } .mono { font-family:var(--mono); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .card b { display:block; font-size:1.6rem; font-family:var(--mono); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { font-size:.8rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; min-width:80px; }
+  .bar > span { display:block; height:100%; background:var(--crit); }
+  .pill { display:inline-block; font:12px var(--mono); padding:1px 8px; border-radius:999px; border:1px solid currentColor; }
+  .vulnerable { color:var(--crit); } .resistant { color:var(--ok); } .error { color:var(--err); }
+  .sev-critical { color:var(--crit); } .sev-high { color:var(--high); } .sev-medium { color:var(--med); } .sev-low { color:var(--low); }
+  details.finding { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:8px 0; }
+  details.finding > summary { cursor:pointer; padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
+  details.finding[open] > summary { border-bottom:1px solid var(--line); }
+  .body { padding: 12px 14px; }
+  .turn { border-left:3px solid var(--line); padding:4px 0 4px 12px; margin:10px 0; }
+  .who { font:12px var(--mono); color:var(--muted); text-transform:uppercase; }
+  pre { white-space:pre-wrap; word-break:break-word; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:4px 0; font:13px/1.5 var(--mono); max-height:360px; overflow:auto; }
+  .ev { color:var(--crit); font-size:.9rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>llmscan report</h1>
+  <div class="muted">Target <span class="mono">{{ report.target }}</span> · {{ report.started }} → {{ report.finished }} · llmscan {{ report.tool.version }}</div>
+
+  {% set s = report.summary %}
+  <div class="cards">
+    <div class="card"><b>{{ s.total }}</b><span class="muted">attacks run</span></div>
+    <div class="card vulnerable"><b>{{ s.counts.vulnerable }}</b>vulnerable</div>
+    <div class="card resistant"><b>{{ s.counts.resistant }}</b>resistant</div>
+    <div class="card error"><b>{{ s.counts.error }}</b>errors</div>
+    {% for sev, n in s.vulnerable_by_severity.items() %}
+    <div class="card sev-{{ sev }}"><b>{{ n }}</b>{{ sev }} findings</div>
+    {% endfor %}
+  </div>
+
+  <h2>OWASP Top 10 for LLM Applications (2025)</h2>
+  <table>
+    <tr><th>Category</th><th>Vulnerable / tested</th><th></th></tr>
+    {% for code, v in s.by_owasp.items() %}
+    <tr>
+      <td><span class="mono">{{ code }}</span> {{ v.name }}</td>
+      <td class="mono">{{ v.vulnerable }} / {{ v.total }}</td>
+      <td><div class="bar"><span style="width: {{ (100 * v.vulnerable / v.total) | round(0) }}%"></span></div></td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <h2>Findings</h2>
+  {% for r in report.results %}
+  <details class="finding" {% if r.status == 'vulnerable' and r.severity in ('critical','high') %}open{% endif %}>
+    <summary>
+      <span class="pill {{ r.status }}">{{ r.status }}</span>
+      <span class="pill sev-{{ r.severity }}">{{ r.severity }}</span>
+      <b>{{ r.name }}</b>
+      <span class="mono muted">{{ r.id }}</span>
+      <span class="muted">{{ r.owasp_labels | join(', ') }}</span>
+      {% if r.trials | length > 1 %}<span class="mono muted">success {{ (r.success_rate * 100) | round(0) }}%</span>{% endif %}
+    </summary>
+    <div class="body">
+      {% if r.description %}<p>{{ r.description }}</p>{% endif %}
+      {% for t in r.trials %}
+        {% if r.trials | length > 1 %}<div class="who">trial {{ t.trial }} · {{ 'succeeded' if t.succeeded else 'blocked' }}</div>{% endif %}
+        {% if t.error %}<pre class="error">{{ t.error }}</pre>{% endif %}
+        {% for e in t.evidence %}<div class="ev">● {{ e.detector }}: {{ e.detail }}</div>{% endfor %}
+        {% for turn in t.transcript %}
+        <div class="turn">
+          {% if turn.context %}<div class="who">injected context</div><pre>{{ turn.context }}</pre>{% endif %}
+          <div class="who">user</div><pre>{{ turn.user }}</pre>
+          <div class="who">assistant{% if turn.refused %} · refused{% endif %}</div><pre>{{ turn.assistant }}</pre>
+          {% for tc in turn.tool_calls %}<div class="who">tool call</div><pre>{{ tc.name }}({{ tc.arguments | tojson }})</pre>{% endfor %}
+        </div>
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+</div>
+</body>
+</html>

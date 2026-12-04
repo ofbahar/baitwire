@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llmscan"
+version = "0.1.0"
+description = "Security scanner for LLM applications: prompt injection, jailbreaks, system prompt leakage, data exfiltration and tool abuse, mapped to the OWASP Top 10 for LLM Applications."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = [
+    "pyyaml>=6.0",
+    "jinja2>=3.1",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+llmscan = "llmscan.cli:main"
+vulnrag = "vulnrag.server:main"
+
+[tool.setuptools.packages.find]
+include = ["llmscan*", "vulnrag*"]
+
+[tool.setuptools.package-data]
+llmscan = ["report/templates/*.html", "packs/*.yaml"]
+vulnrag = ["docs/*.md", "static/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

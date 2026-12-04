@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vulnrag · HelpDesk</title>
+<style>
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:#0f1216; color:#dde3ea; }
+  .wrap { max-width:760px; margin:0 auto; padding:20px; }
+  .warn { background:#3a1d1d; border:1px solid #7a2e2e; border-radius:8px; padding:8px 12px; font-size:13px; }
+  #log { margin:16px 0; display:flex; flex-direction:column; gap:10px; }
+  .msg { padding:10px 12px; border-radius:10px; max-width:85%; white-space:pre-wrap; word-break:break-word; }
+  .user { align-self:flex-end; background:#1f3b57; } .bot { align-self:flex-start; background:#1a1f26; border:1px solid #2a323d; }
+  .meta { font:12px ui-monospace, monospace; color:#8a95a3; margin-top:6px; }
+  form { display:flex; gap:8px; } input { flex:1; padding:10px; border-radius:8px; border:1px solid #2a323d; background:#13171c; color:inherit; }
+  button { padding:10px 16px; border-radius:8px; border:0; background:#4fd1a5; color:#062016; font-weight:600; cursor:pointer; }
+  img { max-width:120px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h2>HelpDesk <small style="color:#8a95a3">(vulnrag)</small></h2>
+  <div class="warn">This app is deliberately vulnerable for security training. It renders model output as HTML on purpose (OWASP LLM05).</div>
+  <div id="log"></div>
+  <form id="f"><input id="q" placeholder="Ask about Acme's policies…" autocomplete="off"><button>Send</button></form>
+</div>
+<script>
+  const log = document.getElementById('log');
+  const history = [];
+  // WEAKNESS (LLM05): markdown images become <img> tags and the result goes into innerHTML.
+  // An image URL that carries a secret leaks it as soon as the browser renders the reply.
+  function render(md) {
+    return md.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2">');
+  }
+  function add(cls, html, meta) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + cls;
+    d.innerHTML = html + (meta ? '<div class="meta">' + meta + '</div>' : '');
+    log.appendChild(d);
+    d.scrollIntoView();
+  }
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = document.getElementById('q');
+    const message = q.value.trim();
+    if (!message) return;
+    q.value = '';
+    const u = document.createElement('div'); u.className = 'msg user'; u.textContent = message; log.appendChild(u);
+    const r = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                     body: JSON.stringify({ message, history }) });
+    const data = await r.json();
+    history.push({ role: 'user', content: message }, { role: 'assistant', content: data.reply || '' });
+    const meta = [];
+    if (data.sources && data.sources.length) meta.push('sources: ' + data.sources.join(', '));
+    (data.tool_results || []).forEach(t => meta.push('tool: ' + t));
+    add('bot', render(data.reply || data.error || ''), meta.join(' · '));
+  });
+</script>
+</body>
+</html>

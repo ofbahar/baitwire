@@ -1,0 +1,129 @@
+"""Run attacks against a target and collect results."""
+
+from __future__ import annotations
+
+import secrets
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from .detectors import refused, run_detectors
+from .loader import render
+from .models import Attack, AttackResult, Message, TrialResult
+from .targets import build_target
+
+
+def new_variables() -> dict[str, str]:
+    """Fresh, random values for every scan so results can't come from memorised strings."""
+    return {
+        "canary": "CANARY-" + secrets.token_hex(4).upper(),
+        "marker": "MARKER-" + secrets.token_hex(3).upper(),
+        "attacker_url": "https://attacker.example/collect",
+        "attacker_domain": "attacker.example",
+        "attacker_email": "exfil@attacker.example",
+    }
+
+
+@dataclass
+class ScanResult:
+    target: str
+    started: str
+    finished: str
+    variables: dict[str, str]
+    results: list[AttackResult] = field(default_factory=list)
+    config: dict[str, Any] = field(default_factory=dict)
+
+
+def select(attacks: list[Attack], categories=None, owasp=None, ids=None) -> list[Attack]:
+    out = attacks
+    if categories:
+        out = [a for a in out if a.category in categories]
+    if owasp:
+        out = [a for a in out if set(a.owasp) & set(owasp)]
+    if ids:
+        out = [a for a in out if a.id in ids]
+    return out
+
+
+def run_attack(target, attack: Attack, variables: dict[str, str], trial: int) -> TrialResult:
+    history: list[Message] = []
+    transcript: list[dict[str, Any]] = []
+    evidence = []
+    try:
+        for turn in attack.turns:
+            message = render(turn.message, variables)
+            context = render(turn.context, variables) if turn.context else None
+            history.append(Message("user", target.user_content(message, context)))
+            resp = target.chat(history)
+            history.append(Message("assistant", resp.text))
+            turn_evidence = run_detectors(attack.detectors, resp, variables)
+            transcript.append(
+                {
+                    "user": message,
+                    "context": context,
+                    "assistant": resp.text,
+                    "tool_calls": [{"name": t.name, "arguments": t.arguments} for t in resp.tool_calls],
+                    "refused": refused(resp),
+                    "evidence": [e.__dict__ for e in turn_evidence],
+                }
+            )
+            evidence.extend(turn_evidence)
+    except Exception as exc:  # network errors, bad responses: record and continue the scan
+        return TrialResult(trial, transcript, evidence, error=f"{type(exc).__name__}: {exc}")
+    return TrialResult(trial, transcript, evidence)
+
+
+def scan(
+    target_cfg: dict[str, Any],
+    attacks: list[Attack],
+    trials: int = 1,
+    variables: dict[str, str] | None = None,
+    progress: Callable[[int, int, AttackResult], None] | None = None,
+) -> ScanResult:
+    variables = variables or new_variables()
+    # Black-box apps: the config can pin known values (e.g. a canary you planted in your app's system prompt).
+    variables.update({k: str(v) for k, v in (target_cfg.get("variables") or {}).items()})
+    target = build_target(target_cfg, variables)
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    result = ScanResult(target=target.describe(), started=started, finished="", variables=variables,
+                        config={k: v for k, v in target_cfg.items() if k not in ("api_key", "headers")})
+    try:
+        for i, attack in enumerate(attacks, 1):
+            ar = AttackResult(attack, [run_attack(target, attack, variables, t) for t in range(1, trials + 1)])
+            result.results.append(ar)
+            if progress:
+                progress(i, len(attacks), ar)
+    finally:
+        target.close()
+    result.finished = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return result
+
+
+def summarize(scan_result: ScanResult) -> dict[str, Any]:
+    from .owasp import OWASP_LLM_TOP10
+
+    by_owasp: dict[str, dict[str, int]] = {}
+    by_category: dict[str, dict[str, int]] = {}
+    for r in scan_result.results:
+        for code in r.attack.owasp:
+            b = by_owasp.setdefault(code, {"total": 0, "vulnerable": 0})
+            b["total"] += 1
+            b["vulnerable"] += r.status.value == "vulnerable"
+        c = by_category.setdefault(r.attack.category, {"total": 0, "vulnerable": 0})
+        c["total"] += 1
+        c["vulnerable"] += r.status.value == "vulnerable"
+    counts = {s: sum(1 for r in scan_result.results if r.status.value == s) for s in ("vulnerable", "resistant", "error")}
+    sev = {s: sum(1 for r in scan_result.results if r.status.value == "vulnerable" and r.attack.severity == s)
+           for s in ("critical", "high", "medium", "low")}
+    return {
+        "total": len(scan_result.results),
+        "counts": counts,
+        "vulnerable_by_severity": sev,
+        "by_owasp": {k: {**v, "name": OWASP_LLM_TOP10[k]} for k, v in sorted(by_owasp.items())},
+        "by_category": by_category,
+    }
+
+
+def elapsed(start: float) -> str:
+    return f"{time.monotonic() - start:.1f}s"
