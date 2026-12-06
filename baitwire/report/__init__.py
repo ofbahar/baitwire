@@ -9,7 +9,7 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .. import __version__
-from ..owasp import label
+from ..owasp import label, label_2026, label_agentic
 from ..runner import ScanResult, summarize
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -55,6 +55,10 @@ def to_dict(scan: ScanResult) -> dict[str, Any]:
                 "category": r.attack.category,
                 "owasp": r.attack.owasp,
                 "owasp_labels": [label(c) for c in r.attack.owasp],
+                "owasp_2026": r.attack.owasp_2026_codes,
+                "owasp_2026_labels": [label_2026(c) for c in r.attack.owasp_2026_codes],
+                "agentic": r.attack.agentic,
+                "agentic_labels": [label_agentic(c) for c in r.attack.agentic],
                 "severity": r.attack.severity,
                 "description": r.attack.description,
                 "tags": r.attack.tags,

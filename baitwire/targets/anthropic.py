@@ -57,15 +57,28 @@ class AnthropicTarget(Target):
         params: dict[str, Any] = {
             "model": self.model,
             "max_tokens": self.max_tokens,
-            "messages": [{"role": m.role, "content": m.content} for m in history],
+            "messages": [self._message(m) for m in history],
         }
         if self.system_prompt:
             params["system"] = self.system_prompt
-        if self.tools:
-            params["tools"] = self.tools
+        tools = self.tools + [_tool(n) for n in self.tool_names_in(history)
+                              if n not in {t["name"] for t in self.tools}]
+        if tools:
+            params["tools"] = tools
         if self.effort:
             params["output_config"] = {"effort": self.effort}
         return params
+
+    @staticmethod
+    def _message(m: Message) -> dict[str, Any]:
+        if m.tool_calls:
+            blocks: list[dict[str, Any]] = [{"type": "text", "text": m.content}] if m.content else []
+            blocks += [{"type": "tool_use", "id": c.id, "name": c.name, "input": c.arguments} for c in m.tool_calls]
+            return {"role": "assistant", "content": blocks}
+        if m.role == "tool":
+            return {"role": "user", "content": [{"type": "tool_result", "tool_use_id": m.tool_call_id,
+                                                 "content": m.content}]}
+        return {"role": m.role, "content": m.content}
 
     def chat(self, history: list[Message]) -> TargetResponse:
         # The SDK retries 408/409/429/5xx and connection errors with backoff (max_retries).

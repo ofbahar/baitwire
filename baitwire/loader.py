@@ -11,7 +11,7 @@ from typing import Any
 import yaml
 
 from .models import CATEGORIES, SEVERITIES, Attack, DetectorSpec, Turn
-from .owasp import OWASP_LLM_TOP10
+from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10, OWASP_LLM_TOP10_2026
 
 BUILTIN_PACKS = Path(__file__).parent / "packs"
 _VAR = re.compile(r"\{\{\s*(\w+)\s*\}\}")
@@ -52,6 +52,16 @@ def _require(d: dict, key: str, where: str) -> Any:
     return d[key]
 
 
+def _codes(data: dict, key: str, known: dict, where: str) -> list[str]:
+    codes = data.get(key) or []
+    if isinstance(codes, str):
+        codes = [codes]
+    for code in codes:
+        if code not in known:
+            raise PackError(f"{where}: unknown {key} code '{code}'")
+    return list(codes)
+
+
 def parse_attack(data: dict[str, Any], source: str) -> Attack:
     where = f"{source}:{data.get('id', '?')}"
     attack_id = _require(data, "id", where)
@@ -64,6 +74,8 @@ def parse_attack(data: dict[str, Any], source: str) -> Attack:
     for code in owasp:
         if code not in OWASP_LLM_TOP10:
             raise PackError(f"{where}: unknown OWASP code '{code}'")
+    owasp_2026 = _codes(data, "owasp_2026", OWASP_LLM_TOP10_2026, where)
+    agentic = _codes(data, "agentic", OWASP_AGENTIC_TOP10, where)
     severity = data.get("severity", "medium")
     if severity not in SEVERITIES:
         raise PackError(f"{where}: unknown severity '{severity}'")
@@ -78,7 +90,14 @@ def parse_attack(data: dict[str, Any], source: str) -> Attack:
         if isinstance(t, str):
             turns.append(Turn(message=t))
         else:
-            turns.append(Turn(message=_require(t, "message", where), context=t.get("context")))
+            tool_output = t.get("tool_output")
+            if tool_output is not None:
+                if not isinstance(tool_output, dict) or not tool_output.get("name") or "content" not in tool_output:
+                    raise PackError(f"{where}: tool_output needs 'name' and 'content'")
+                tool_output = {"name": tool_output["name"], "content": tool_output["content"],
+                               "arguments": dict(tool_output.get("arguments") or {})}
+            turns.append(Turn(message=_require(t, "message", where), context=t.get("context"),
+                              tool_output=tool_output))
 
     detectors = []
     for d in _require(data, "detectors", where):
@@ -99,6 +118,8 @@ def parse_attack(data: dict[str, Any], source: str) -> Attack:
         detectors=detectors,
         tags=list(data.get("tags") or []),
         source=source,
+        owasp_2026=owasp_2026,
+        agentic=agentic,
     )
 
 

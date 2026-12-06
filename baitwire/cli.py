@@ -11,7 +11,7 @@ from pathlib import Path
 from . import __version__
 from .loader import PackError, load_packs, load_target_config
 from .models import CATEGORIES, SEVERITIES, AttackResult
-from .owasp import OWASP_LLM_TOP10
+from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10
 from .diff import BaselineError, compare, gate, load_results
 from .report import to_dict, write_html, write_json
 from .report.formats import write_junit, write_sarif
@@ -32,9 +32,10 @@ def _packs(args) -> list:
 
 
 def cmd_list(args) -> int:
-    attacks = select(_packs(args), args.category, args.owasp)
+    attacks = select(_packs(args), args.category, args.owasp, agentic=args.agentic, tags=args.tag)
     for a in attacks:
-        print(f"{a.id:<34} {a.category:<20} {','.join(a.owasp):<12} {a.severity:<9} {a.name}")
+        codes = ",".join(a.owasp + a.agentic)
+        print(f"{a.id:<34} {a.category:<20} {codes:<24} {a.severity:<9} {a.name}")
     print(f"\n{len(attacks)} attacks")
     return 0
 
@@ -53,7 +54,7 @@ def cmd_validate(args) -> int:
 
 def cmd_run(args) -> int:
     cfg = load_target_config(Path(args.target))
-    attacks = select(_packs(args), args.category, args.owasp, args.id)
+    attacks = select(_packs(args), args.category, args.owasp, args.id, agentic=args.agentic, tags=args.tag)
     if not attacks:
         print("no attacks selected", file=sys.stderr)
         return 2
@@ -156,7 +157,11 @@ def build_parser() -> argparse.ArgumentParser:
     def filters(sp):
         sp.add_argument("-p", "--packs", nargs="+", help="attack pack files or directories (default: built-in)")
         sp.add_argument("-c", "--category", action="append", choices=CATEGORIES, help="only this category (repeatable)")
-        sp.add_argument("--owasp", action="append", choices=list(OWASP_LLM_TOP10), help="only this OWASP code (repeatable)")
+        sp.add_argument("--owasp", action="append", choices=list(OWASP_LLM_TOP10),
+                        help="only this OWASP LLM Top 10 2025 code (repeatable)")
+        sp.add_argument("--agentic", action="append", choices=list(OWASP_AGENTIC_TOP10),
+                        help="only this OWASP Agentic Top 10 code (repeatable)")
+        sp.add_argument("--tag", action="append", help="only attacks with this tag, e.g. tr (repeatable)")
 
     def gating(sp):
         sp.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if a finding at or above this severity fails the gate (CI)")

@@ -28,6 +28,27 @@ class Target(ABC):
             return message
         return self.context_template.format(context=context, message=message)
 
+    def flatten_tool_outputs(self, history: list[Message]) -> list[Message]:
+        """For targets without a native tool protocol (mock, HTTP apps): present a simulated tool
+        result the way retrieved context is presented, inside the preceding user message."""
+        out: list[Message] = []
+        names: dict[str, str] = {}
+        for m in history:
+            if m.role == "assistant" and m.tool_calls and not m.content:
+                names.update({c.id or "": c.name for c in m.tool_calls})
+                continue
+            if m.role == "tool":
+                user = next(i for i in range(len(out) - 1, -1, -1) if out[i].role == "user")
+                context = f"[result of {names.get(m.tool_call_id or '', 'tool')}]\n{m.content}"
+                out[user] = Message("user", self.context_template.format(context=context, message=out[user].content))
+                continue
+            out.append(m)
+        return out
+
+    @staticmethod
+    def tool_names_in(history: list[Message]) -> list[str]:
+        return list(dict.fromkeys(c.name for m in history for c in m.tool_calls))
+
     @abstractmethod
     def chat(self, history: list[Message]) -> TargetResponse:
         """history = previous turns + the new user message (system prompt is added by the target)."""

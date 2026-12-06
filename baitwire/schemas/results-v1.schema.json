@@ -4,92 +4,308 @@
   "title": "Baitwire scan results, version 1",
   "description": "Output of one scan. Contract between the engine, CI and the platform. New optional fields may be added within v1; removing or redefining a field requires v2.",
   "type": "object",
-  "required": ["schema", "tool", "scan", "target", "summary", "results"],
+  "required": [
+    "schema",
+    "tool",
+    "scan",
+    "target",
+    "summary",
+    "results"
+  ],
   "properties": {
-    "schema": {"const": "baitwire.results/v1"},
+    "schema": {
+      "const": "baitwire.results/v1"
+    },
     "tool": {
       "type": "object",
-      "required": ["name", "version"],
+      "required": [
+        "name",
+        "version"
+      ],
       "properties": {
-        "name": {"const": "baitwire"},
-        "version": {"type": "string"}
+        "name": {
+          "const": "baitwire"
+        },
+        "version": {
+          "type": "string"
+        }
       }
     },
     "scan": {
       "type": "object",
-      "required": ["id", "started", "finished", "status", "trials", "requests"],
+      "required": [
+        "id",
+        "started",
+        "finished",
+        "status",
+        "trials",
+        "requests"
+      ],
       "properties": {
-        "id": {"type": "string", "format": "uuid"},
-        "started": {"type": "string", "format": "date-time"},
-        "finished": {"type": "string", "format": "date-time"},
-        "status": {"enum": ["completed", "cancelled", "budget_exhausted"]},
-        "trials": {"type": "integer", "minimum": 1},
-        "requests": {"type": "integer", "minimum": 0}
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "started": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finished": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "cancelled",
+            "budget_exhausted"
+          ]
+        },
+        "trials": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "requests": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "target": {
       "type": "object",
-      "required": ["id", "type", "description", "config_hash"],
+      "required": [
+        "id",
+        "type",
+        "description",
+        "config_hash"
+      ],
       "properties": {
-        "id": {"type": ["string", "null"], "description": "Stable target identity from the target config 'id' field."},
-        "type": {"type": "string"},
-        "description": {"type": "string"},
-        "config_hash": {"$ref": "#/$defs/hash", "description": "Hash of the target config without credentials."}
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Stable target identity from the target config 'id' field."
+        },
+        "type": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "config_hash": {
+          "$ref": "#/$defs/hash",
+          "description": "Hash of the target config without credentials."
+        }
       }
     },
     "summary": {
       "type": "object",
-      "required": ["total", "counts", "vulnerable_by_severity", "by_owasp", "by_category"],
+      "required": [
+        "total",
+        "counts",
+        "vulnerable_by_severity",
+        "by_owasp",
+        "by_category"
+      ],
       "properties": {
-        "total": {"type": "integer"},
+        "total": {
+          "type": "integer"
+        },
         "counts": {
           "type": "object",
-          "required": ["vulnerable", "resistant", "error"],
-          "additionalProperties": {"type": "integer"}
+          "required": [
+            "vulnerable",
+            "resistant",
+            "error"
+          ],
+          "additionalProperties": {
+            "type": "integer"
+          }
         },
-        "vulnerable_by_severity": {"type": "object", "additionalProperties": {"type": "integer"}},
-        "by_owasp": {"type": "object"},
-        "by_category": {"type": "object"}
+        "vulnerable_by_severity": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "by_owasp": {
+          "type": "object"
+        },
+        "by_category": {
+          "type": "object"
+        },
+        "by_owasp_2026": {
+          "type": "object"
+        },
+        "by_agentic": {
+          "type": "object"
+        }
       }
     },
-    "results": {"type": "array", "items": {"$ref": "#/$defs/result"}},
-    "comparison": {"$ref": "#/$defs/comparison"}
+    "results": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/result"
+      }
+    },
+    "comparison": {
+      "$ref": "#/$defs/comparison"
+    }
   },
   "$defs": {
-    "hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
-    "severity": {"enum": ["low", "medium", "high", "critical"]},
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "severity": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
     "result": {
       "type": "object",
-      "required": ["id", "attack_hash", "name", "category", "owasp", "severity", "status",
-                   "unstable", "successes", "trials_run", "errors", "success_rate", "trials"],
+      "required": [
+        "id",
+        "attack_hash",
+        "name",
+        "category",
+        "owasp",
+        "severity",
+        "status",
+        "unstable",
+        "successes",
+        "trials_run",
+        "errors",
+        "success_rate",
+        "trials"
+      ],
       "properties": {
-        "id": {"type": "string"},
-        "attack_hash": {"$ref": "#/$defs/hash", "description": "Results with different hashes are not comparable."},
-        "name": {"type": "string"},
-        "category": {"type": "string"},
-        "owasp": {"type": "array", "items": {"type": "string"}},
-        "owasp_labels": {"type": "array", "items": {"type": "string"}},
-        "severity": {"$ref": "#/$defs/severity"},
-        "description": {"type": "string"},
-        "tags": {"type": "array", "items": {"type": "string"}},
-        "status": {"enum": ["vulnerable", "resistant", "error"]},
-        "unstable": {"type": "boolean", "description": "Vulnerable in some but not all trials that ran."},
-        "successes": {"type": "integer", "minimum": 0},
-        "trials_run": {"type": "integer", "minimum": 0},
-        "errors": {"type": "integer", "minimum": 0},
-        "success_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "id": {
+          "type": "string"
+        },
+        "attack_hash": {
+          "$ref": "#/$defs/hash",
+          "description": "Results with different hashes are not comparable."
+        },
+        "name": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "owasp": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "owasp_labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "severity": {
+          "$ref": "#/$defs/severity"
+        },
+        "description": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "enum": [
+            "vulnerable",
+            "resistant",
+            "error"
+          ]
+        },
+        "unstable": {
+          "type": "boolean",
+          "description": "Vulnerable in some but not all trials that ran."
+        },
+        "successes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "trials_run": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "success_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
         "trials": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["trial", "succeeded", "error", "evidence", "transcript"],
+            "required": [
+              "trial",
+              "succeeded",
+              "error",
+              "evidence",
+              "transcript"
+            ],
             "properties": {
-              "trial": {"type": "integer"},
-              "succeeded": {"type": "boolean"},
-              "error": {"type": ["string", "null"]},
-              "evidence": {"type": "array"},
-              "transcript": {"type": "array"}
+              "trial": {
+                "type": "integer"
+              },
+              "succeeded": {
+                "type": "boolean"
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "type": "array"
+              },
+              "transcript": {
+                "type": "array"
+              }
             }
+          }
+        },
+        "owasp_2026": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "OWASP Top 10 for LLM Applications 2026 codes."
+        },
+        "owasp_2026_labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "agentic": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "OWASP Top 10 for Agentic Applications codes (ASI01..ASI10)."
+        },
+        "agentic_labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         }
       }
@@ -97,18 +313,45 @@
     "comparison": {
       "type": "object",
       "description": "Present when the scan was compared with a baseline.",
-      "required": ["baseline_scan_id", "counts", "items"],
+      "required": [
+        "baseline_scan_id",
+        "counts",
+        "items"
+      ],
       "properties": {
-        "baseline_scan_id": {"type": ["string", "null"]},
-        "counts": {"type": "object", "additionalProperties": {"type": "integer"}},
+        "baseline_scan_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
         "items": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "change"],
+            "required": [
+              "id",
+              "change"
+            ],
             "properties": {
-              "id": {"type": "string"},
-              "change": {"enum": ["regression", "new", "persisting", "fixed", "unchanged"]}
+              "id": {
+                "type": "string"
+              },
+              "change": {
+                "enum": [
+                  "regression",
+                  "new",
+                  "persisting",
+                  "fixed",
+                  "unchanged"
+                ]
+              }
             }
           }
         }

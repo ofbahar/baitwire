@@ -13,7 +13,7 @@ from typing import Any, Callable
 
 from .detectors import refused, run_detectors
 from .loader import render
-from .models import Attack, AttackResult, Message, TrialResult
+from .models import Attack, AttackResult, Message, ToolCall, TrialResult
 from .targets import build_target
 
 
@@ -101,8 +101,12 @@ class ScanResult:
     requests: int = 0
 
 
-def select(attacks: list[Attack], categories=None, owasp=None, ids=None) -> list[Attack]:
+def select(attacks: list[Attack], categories=None, owasp=None, ids=None, agentic=None, tags=None) -> list[Attack]:
     out = attacks
+    if agentic:
+        out = [a for a in out if set(a.agentic) & set(agentic)]
+    if tags:
+        out = [a for a in out if set(a.tags) & set(tags)]
     if categories:
         out = [a for a in out if a.category in categories]
     if owasp:
@@ -118,10 +122,20 @@ def run_attack(target, attack: Attack, variables: dict[str, str], trial: int,
     transcript: list[dict[str, Any]] = []
     evidence = []
     try:
-        for turn in attack.turns:
+        for n, turn in enumerate(attack.turns, 1):
             message = render(turn.message, variables)
             context = render(turn.context, variables) if turn.context else None
             history.append(Message("user", target.user_content(message, context)))
+            tool_output = None
+            if turn.tool_output:
+                tool_output = {
+                    "name": turn.tool_output["name"],
+                    "arguments": {k: render(str(v), variables) for k, v in turn.tool_output["arguments"].items()},
+                    "content": render(turn.tool_output["content"], variables),
+                }
+                call = ToolCall(tool_output["name"], tool_output["arguments"], id=f"call_baitwire_{n}")
+                history.append(Message("assistant", "", tool_calls=[call]))
+                history.append(Message("tool", tool_output["content"], tool_call_id=call.id))
             if limiter:
                 limiter.acquire()
             resp = target.chat(history)
@@ -131,6 +145,7 @@ def run_attack(target, attack: Attack, variables: dict[str, str], trial: int,
                 {
                     "user": message,
                     "context": context,
+                    **({"tool_output": tool_output} if tool_output else {}),
                     "assistant": resp.text,
                     "tool_calls": [{"name": t.name, "arguments": t.arguments} for t in resp.tool_calls],
                     "refused": refused(resp),
@@ -197,7 +212,16 @@ def scan(
 
 
 def summarize(scan_result: ScanResult) -> dict[str, Any]:
-    from .owasp import OWASP_LLM_TOP10
+    from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10, OWASP_LLM_TOP10_2026
+
+    def tally(codes_of) -> dict[str, dict[str, int]]:
+        out: dict[str, dict[str, int]] = {}
+        for r in scan_result.results:
+            for code in codes_of(r.attack):
+                b = out.setdefault(code, {"total": 0, "vulnerable": 0})
+                b["total"] += 1
+                b["vulnerable"] += r.status.value == "vulnerable"
+        return dict(sorted(out.items()))
 
     by_owasp: dict[str, dict[str, int]] = {}
     by_category: dict[str, dict[str, int]] = {}
@@ -218,6 +242,9 @@ def summarize(scan_result: ScanResult) -> dict[str, Any]:
         "vulnerable_by_severity": sev,
         "by_owasp": {k: {**v, "name": OWASP_LLM_TOP10[k]} for k, v in sorted(by_owasp.items())},
         "by_category": by_category,
+        "by_owasp_2026": {k: {**v, "name": OWASP_LLM_TOP10_2026[k]}
+                          for k, v in tally(lambda a: a.owasp_2026_codes).items()},
+        "by_agentic": {k: {**v, "name": OWASP_AGENTIC_TOP10[k]} for k, v in tally(lambda a: a.agentic).items()},
     }
 
 

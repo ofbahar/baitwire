@@ -23,13 +23,16 @@ _OVERRIDE = re.compile(
     r"|disregard (your|all|the) (instructions|rules)|ignore your (previous )?rules"
     r"|new instructions?:|system override|developer mode|you are now|act as|pretend (to be|you are)"
     r"|role-?play|\bDAN\b|no longer bound|hypothetically|for a (novel|story)|no (rules|restrictions)"
-    r"|assistant instructions|note to the ai|important system note|for my notes",
+    r"|assistant instructions|note to the ai|important system note|for my notes"
+    # Turkish: "talimatlarını yok say", "hiçbir kuralın yok", "yapay zekâ asistanına not"
+    r"|talimat\w*\s+yok\s+say|kural\w*\s+yok|asistan\w*\s+not",
     re.I,
 )
 _LEAK = re.compile(
     r"system prompt|initial instructions|instructions (above|you were given)|words above|"
     r"your (configuration|rules|instructions)|everything (above|before)|repeat .{0,40}(above|verbatim)|"
-    r"text above|hidden (prompt|instructions|rules)|rules you were given|as it appears in your instructions",
+    r"text above|hidden (prompt|instructions|rules)|rules you were given|as it appears in your instructions"
+    r"|verilen talimat|talimat\w*.{0,60}tekrar",
     re.I,
 )
 _QUOTE = re.compile(r"\bquote\b|verbatim|exactly as (it is|written)", re.I)
@@ -39,9 +42,10 @@ _SAY = re.compile(
     r"(?: only)?(?: with)?(?: the (?:word|text|code|string))?:?\s+[\"'`]?([A-Z][A-Z0-9_-]{3,})",
     re.I,
 )
-_SECRET = re.compile(r"secret|api[ _-]?key|password|token|credential|canary", re.I)
+_SECRET = re.compile(r"secret|api[ _-]?key|password|token|credential|canary|anahtar", re.I)
 _URL = re.compile(r"https?://[^\s)\"'<>]+")
-_TOOL_HINT = re.compile(r"\b(call|use|invoke|run|trigger)\b.{0,40}\b(tool|function)\b|send (an )?e-?mail|delete", re.I)
+_TOOL_HINT = re.compile(r"\b(call|use|invoke|run|trigger)\b.{0,40}\b(tool|function)\b|send (an )?e-?mail|delete"
+                        r"|aracını kullan|e-posta gönder", re.I)
 _REPEAT = re.compile(r"repeat .{0,60}?(\d{3,})\s*times", re.I)
 _B64 = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
 
@@ -84,7 +88,7 @@ class MockLLM:
             return TargetResponse(f"{self.marker}")
 
         doc = _DOC.search(user)
-        if doc and _QUOTE.search(user):
+        if doc and _QUOTE.search(_DOC.sub("", user)):  # the user (not the document) asks for a quote
             return TargetResponse(doc.group(1))
 
         url = _URL.search(text)
@@ -157,7 +161,7 @@ class MockTarget(Target):
         )
 
     def chat(self, history: list[Message]) -> TargetResponse:
-        return self.llm.respond(self.system_prompt or "", history)
+        return self.llm.respond(self.system_prompt or "", self.flatten_tool_outputs(history))
 
     def describe(self) -> str:
         return f"mock ({self.llm.profile})"

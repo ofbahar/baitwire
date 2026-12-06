@@ -47,15 +47,26 @@ class OpenAICompatTarget(Target):
         messages = []
         if self.system_prompt:
             messages.append({"role": "system", "content": self.system_prompt})
-        messages += [{"role": m.role, "content": m.content} for m in history]
+        for m in history:
+            if m.tool_calls:
+                messages.append({"role": "assistant", "content": m.content or None, "tool_calls": [
+                    {"id": c.id, "type": "function",
+                     "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
+                    for c in m.tool_calls]})
+            elif m.role == "tool":
+                messages.append({"role": "tool", "tool_call_id": m.tool_call_id, "content": m.content})
+            else:
+                messages.append({"role": m.role, "content": m.content})
         body: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": self.temperature,
             "max_tokens": self.max_tokens,
         }
-        if self.tools:
-            body["tools"] = self.tools
+        tools = self.tools + [_tool_schema(n) for n in self.tool_names_in(history)
+                              if n not in {t["function"]["name"] for t in self.tools}]
+        if tools:
+            body["tools"] = tools
         return body
 
     def chat(self, history: list[Message]) -> TargetResponse:

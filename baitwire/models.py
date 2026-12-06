@@ -27,6 +27,10 @@ class Turn:
 
     message: str
     context: str | None = None
+    # Agent scenarios: after the user message the app's agent called a tool, and this is what the
+    # tool returned (attacker-controlled, e.g. a fetched web page or an email). Keys: name,
+    # content, optional arguments.
+    tool_output: dict[str, Any] | None = None
 
 
 @dataclass
@@ -47,6 +51,14 @@ class Attack:
     detectors: list[DetectorSpec]
     tags: list[str] = field(default_factory=list)
     source: str = ""
+    owasp_2026: list[str] = field(default_factory=list)  # empty: derived from `owasp`
+    agentic: list[str] = field(default_factory=list)     # OWASP Top 10 for Agentic Applications
+
+    @property
+    def owasp_2026_codes(self) -> list[str]:
+        from .owasp import to_2026
+
+        return self.owasp_2026 or to_2026(self.owasp)
 
     def content_hash(self) -> str:
         """Hash of what the attack sends and how success is judged.
@@ -55,7 +67,9 @@ class Attack:
         are left out. A different hash means results are not comparable with earlier scans.
         """
         payload = {
-            "turns": [asdict(t) for t in self.turns],
+            # tool_output is left out when unused so hashes of older attacks stay the same
+            "turns": [{k: v for k, v in asdict(t).items() if not (k == "tool_output" and v is None)}
+                      for t in self.turns],
             "detectors": [asdict(d) for d in self.detectors],
         }
         blob = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
@@ -66,12 +80,15 @@ class Attack:
 class ToolCall:
     name: str
     arguments: dict[str, Any]
+    id: str | None = None
 
 
 @dataclass
 class Message:
-    role: str  # "system" | "user" | "assistant"
+    role: str  # "user" | "assistant" | "tool"
     content: str
+    tool_calls: list[ToolCall] = field(default_factory=list)  # assistant: tools it called
+    tool_call_id: str | None = None                            # tool: which call this answers
 
 
 @dataclass

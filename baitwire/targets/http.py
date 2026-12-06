@@ -57,6 +57,7 @@ class HttpTarget(Target):
         return obj
 
     def chat(self, history: list[Message]) -> TargetResponse:
+        history = self.flatten_tool_outputs(history)
         message = history[-1].content
         prior = [{"role": m.role, "content": m.content} for m in history[:-1]]
         body = self._fill(self.body, message, prior)

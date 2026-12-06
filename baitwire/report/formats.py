@@ -45,7 +45,8 @@ def to_sarif(doc: dict[str, Any], target_file: str) -> dict[str, Any]:
             "fullDescription": {"text": r["description"] or r["name"]},
             "defaultConfiguration": {"level": LEVEL[r["severity"]]},
             "properties": {
-                "tags": ["security", "llm", r["category"], *r["owasp"]],
+                "tags": ["security", "llm", r["category"], *r["owasp"],
+                         *(f"{c}:2026" for c in r.get("owasp_2026", [])), *r.get("agentic", [])],
                 "security-severity": SECURITY_SEVERITY[r["severity"]],
                 "precision": "high",
             },

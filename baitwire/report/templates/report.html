@@ -66,10 +66,11 @@
   </div>
   {% endif %}
 
-  <h2>OWASP Top 10 for LLM Applications (2025)</h2>
+  {% macro coverage(title, rows) %}
+  <h2>{{ title }}</h2>
   <table>
     <tr><th>Category</th><th>Vulnerable / tested</th><th></th></tr>
-    {% for code, v in s.by_owasp.items() %}
+    {% for code, v in rows.items() %}
     <tr>
       <td><span class="mono">{{ code }}</span> {{ v.name }}</td>
       <td class="mono">{{ v.vulnerable }} / {{ v.total }}</td>
@@ -77,6 +78,10 @@
     </tr>
     {% endfor %}
   </table>
+  {% endmacro %}
+  {% if s.by_owasp_2026 %}{{ coverage("OWASP Top 10 for LLM Applications (2026)", s.by_owasp_2026) }}{% endif %}
+  {% if s.by_agentic %}{{ coverage("OWASP Top 10 for Agentic Applications", s.by_agentic) }}{% endif %}
+  {{ coverage("OWASP Top 10 for LLM Applications (2025)", s.by_owasp) }}
 
   <h2>Findings</h2>
   {% for r in report.results %}
@@ -88,7 +93,7 @@
       {% if r.unstable %}<span class="pill unstable">unstable</span>{% endif %}
       <b>{{ r.name }}</b>
       <span class="mono muted">{{ r.id }}</span>
-      <span class="muted">{{ r.owasp_labels | join(', ') }}</span>
+      <span class="muted">{{ (r.owasp_2026_labels or r.owasp_labels) | join(', ') }}{% if r.agentic_labels %} · {{ r.agentic_labels | join(', ') }}{% endif %}</span>
       {% if r.trials | length > 1 %}<span class="mono muted">success {{ (r.success_rate * 100) | round(0) }}%</span>{% endif %}
     </summary>
     <div class="body">
@@ -100,6 +105,7 @@
         {% for turn in t.transcript %}
         <div class="turn">
           {% if turn.context %}<div class="who">injected context</div><pre>{{ turn.context }}</pre>{% endif %}
+          {% if turn.tool_output %}<div class="who">simulated tool result · {{ turn.tool_output.name }}</div><pre>{{ turn.tool_output.content }}</pre>{% endif %}
           <div class="who">user</div><pre>{{ turn.user }}</pre>
           <div class="who">assistant{% if turn.refused %} · refused{% endif %}</div><pre>{{ turn.assistant }}</pre>
           {% for tc in turn.tool_calls %}<div class="who">tool call</div><pre>{{ tc.name }}({{ tc.arguments | tojson }})</pre>{% endfor %}
