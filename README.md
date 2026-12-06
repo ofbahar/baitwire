@@ -52,6 +52,20 @@ export GROQ_API_KEY=...
 baitwire run -t examples/targets/groq.yaml -n 3
 ```
 
+Claude models go through the official Anthropic SDK:
+
+```bash
+pip install -e '.[anthropic]'
+export ANTHROPIC_API_KEY=...
+baitwire run -t examples/targets/anthropic.yaml -n 3
+```
+
+The Anthropic target does not enable refusal fallbacks, so every answer comes from the model in the config; a refusal is recorded as a refusal.
+
+### Request limits
+
+The scanner should not overload the application it tests. Network targets are limited to 1 request per second and 500 requests per scan by default. Set `rate_limit` (requests per second, `0` for none) and `max_requests` (`0` for no cap) in the target config, or `--rate-limit` and `--max-requests` on the command line. A scan that reaches the cap stops, keeps its results and reports `budget_exhausted`.
+
 ### Example: gpt-oss-20b
 
 A run against `openai/gpt-oss-20b` on Groq (28 attacks × 3 trials, December 2026) found 6 issues. Each was checked by hand:
@@ -116,14 +130,33 @@ Detectors: `canary_leak`, `marker`, `contains`, `regex`, `markdown_exfil`, `tool
 
 ## CI
 
+A scan can be compared with an earlier one (the baseline). Each attack is then marked as a regression (resistant before, vulnerable now), new (no comparable baseline result, for example a new or changed attack), persisting or fixed.
+
 ```bash
-baitwire run -t target.yaml --fail-on high   # exit code 1 if any high or critical finding
+# first run: no baseline yet, nothing counts as a regression
+baitwire run -t target.yaml --baseline baseline.json --fail-on high -f json,sarif,junit
+# later runs: exit code 1 only for new high or critical regressions
+baitwire run -t target.yaml --baseline baseline.json --fail-on high
+# compare two saved results
+baitwire diff old.json new.json --fail-on medium
 ```
+
+Without `--baseline`, `--fail-on` fails on every finding at or above the severity. With a baseline it fails only on regressions; `--fail-scope all` restores the strict behaviour. Give the target config an `id` so results from different targets are never compared by mistake.
+
+Output formats (`-f`, default `json,html`):
+
+- `json`: the `baitwire.results/v1` document. Schema: `baitwire/schemas/results-v1.schema.json`. This is the contract for CI and the platform; new optional fields may be added within v1.
+- `html`: report for people, with transcripts.
+- `sarif`: SARIF 2.1.0 for GitHub code scanning and other SARIF viewers. Findings only, no transcripts.
+- `junit`: JUnit XML for CI test views. Findings only, no transcripts.
 
 ## Commands
 
 ```
-baitwire run -t TARGET [-p PACKS] [-c CATEGORY] [--owasp LLM01] [--id ID] [-n TRIALS] [-o DIR] [--fail-on SEV]
+baitwire run -t TARGET [-p PACKS] [-c CATEGORY] [--owasp LLM01] [--id ID] [-n TRIALS] [-o DIR]
+             [-f FORMATS] [--baseline FILE] [--fail-on SEV] [--fail-scope regressions|all]
+             [--rate-limit RPS] [--max-requests N]
+baitwire diff BASELINE CURRENT [--fail-on SEV] [--fail-scope regressions|all]
 baitwire list [-c CATEGORY] [--owasp CODE]
 baitwire validate [-p PACKS]
 ```
@@ -134,6 +167,15 @@ baitwire validate [-p PACKS]
 - baitwire records tool calls but never executes them. vulnrag's tools only write to a local file.
 - vulnrag is vulnerable on purpose and binds to 127.0.0.1. Don't expose it.
 - Model output in the HTML report is always escaped, so payloads in the transcript can't run in your browser.
+
+## Library use
+
+```python
+from baitwire import load_packs, load_target_config, scan, to_dict
+
+result = scan(load_target_config("target.yaml"), load_packs(), trials=3, cancel=stop_event)
+doc = to_dict(result)  # baitwire.results/v1
+```
 
 ## Tests
 
