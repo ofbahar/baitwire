@@ -128,13 +128,29 @@ def parse_attack(data: dict[str, Any], source: str) -> Attack:
     )
 
 
-def load_pack_file(path: Path) -> list[Attack]:
-    with open(path, encoding="utf-8") as fh:
-        doc = yaml.safe_load(fh) or {}
+def load_pack_text(text: str, origin: str) -> list[Attack]:
+    """Attacks from pack YAML that is not in a file, e.g. a pack version fetched from the platform."""
+    try:
+        doc = yaml.safe_load(text) or {}
+    except yaml.YAMLError as exc:
+        raise PackError(f"{origin}: not valid YAML ({exc})") from None
     items = doc.get("attacks") if isinstance(doc, dict) else doc
     if not isinstance(items, list):
-        raise PackError(f"{path}: expected a list under 'attacks'")
-    return [parse_attack(item, path.name) for item in items]
+        raise PackError(f"{origin}: expected a list under 'attacks'")
+    return [parse_attack(item, origin) for item in items]
+
+
+def load_pack_file(path: Path) -> list[Attack]:
+    return load_pack_text(path.read_text(encoding="utf-8"), path.name)
+
+
+def check_unique(attacks: list[Attack]) -> list[Attack]:
+    seen: set[str] = set()
+    for a in attacks:
+        if a.id in seen:
+            raise PackError(f"duplicate attack id '{a.id}'")
+        seen.add(a.id)
+    return attacks
 
 
 def load_packs(paths: list[Path] | None = None) -> list[Attack]:

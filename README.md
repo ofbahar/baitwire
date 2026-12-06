@@ -177,6 +177,18 @@ baitwire run -t target.yaml --upload https://baitwire.example.com --fail-on high
 - If the platform cannot be reached (network error, timeout, 5xx after three attempts), the scan still writes its reports and gates locally: against `--baseline` if given, otherwise on every finding. If the platform refuses the upload (bad token, missing scope, invalid document, unknown target), the run exits with code 2.
 - Uploading the same results again (a retried job) does not create a second scan.
 
+### Organization packs from the platform
+
+Packs written on the platform's pack editor run with `--pack`. A version is fetched once and cached (`~/.cache/baitwire/packs`); when the platform cannot be reached, the cached copy is used: a pinned version, or the last one fetched as latest, with a warning.
+
+```bash
+export BAITWIRE_TOKEN=bw_ci_...   # with the packs:read scope
+baitwire run -t target.yaml --pack acme-support --pack acme-agents@3 --upload https://baitwire.example.com
+baitwire run -t target.yaml --pack acme-support --platform https://baitwire.example.com   # without uploading
+```
+
+Platform packs run next to the built-in attacks (or next to `-p` packs). Pin a version (`@3`) for repeatable CI runs; an attack whose content changes between versions is not compared with earlier results.
+
 ### Runner (scans started from the platform)
 
 For scans started from the platform (and, later, scheduled ones), `baitwire runner` takes jobs from it. It runs next to the application, opens only outgoing HTTPS connections and needs no inbound port:
@@ -205,6 +217,7 @@ baitwire run -t TARGET [-p PACKS] [-c CATEGORY] [--owasp LLM01] [--id ID] [-n TR
              [--rate-limit RPS] [--max-requests N]
 baitwire diff BASELINE CURRENT [--fail-on SEV] [--fail-scope regressions|all]
 baitwire runner --url URL [--registration-token T] [--name NAME] [--state-file FILE] [--once]
+(run also takes --pack NAME[@VERSION] and --platform URL)
 baitwire list [-c CATEGORY] [--owasp CODE]
 baitwire validate [-p PACKS]
 ```

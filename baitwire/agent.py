@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from . import __version__
-from .loader import expand_vars, load_packs
+from .loader import check_unique, expand_vars, load_pack_text, load_packs
 from .report import to_dict
 from .runner import scan, select
 
@@ -140,7 +140,10 @@ def run_job(platform: Platform, job: dict[str, Any], log: Callable[[str], None],
     def work() -> None:
         try:
             cfg = job_config(job["config"], job.get("secrets") or {})
-            attacks = select(load_packs(), options.get("categories") or None, options.get("owasp") or None,
+            pool = load_packs() if options.get("builtin", True) else []
+            for pack in job.get("packs") or []:  # organization packs, pinned by the platform
+                pool += load_pack_text(pack["source"], f"{pack['name']}@{pack['version']}")
+            attacks = select(check_unique(pool), options.get("categories") or None, options.get("owasp") or None,
                              options.get("attack_ids") or None, tags=options.get("tags") or None)
             if not attacks:
                 raise ValueError("no attacks match the job's selection")

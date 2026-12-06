@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
 from . import __version__
-from .loader import PackError, load_packs, load_target_config
+from .loader import PackError, check_unique, load_packs, load_target_config
 from .models import CATEGORIES, SEVERITIES, AttackResult
 from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10
-from .agent import cmd_runner
+from .agent import RunnerError, check_url, cmd_runner
+from .platform_packs import PackFetchError, fetch_packs
 from .diff import BaselineError, compare, gate, load_results, suppressed
 from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, upload
 from .report import to_dict, write_html, write_json
@@ -54,9 +56,31 @@ def cmd_validate(args) -> int:
     return 0
 
 
+def _platform_packs(args) -> list:
+    """Organization packs named with --pack, fetched from the platform (or the local cache)."""
+    if not args.pack:
+        return []
+    url = args.platform or args.upload
+    if not url:
+        raise UploadConfigError("--pack needs the platform URL: --platform URL (or --upload URL)")
+    url = check_url(url)
+    token = os.environ.get("BAITWIRE_TOKEN", "").strip()
+    if not token:
+        raise UploadConfigError("--pack needs a CI token with the packs:read scope in BAITWIRE_TOKEN")
+    fetched = fetch_packs(args.pack, url, token, warn=lambda m: print(f"warning: {m}", file=sys.stderr))
+    for name, version, attacks in fetched:
+        print(f"pack {name}@{version}: {len(attacks)} attacks")
+    return [a for _n, _v, attacks in fetched for a in attacks]
+
+
 def cmd_run(args) -> int:
     cfg = load_target_config(Path(args.target))
-    attacks = select(_packs(args), args.category, args.owasp, args.id, agentic=args.agentic, tags=args.tag)
+    try:
+        pool = check_unique(_packs(args) + _platform_packs(args))
+    except (UploadConfigError, PackFetchError, RunnerError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    attacks = select(pool, args.category, args.owasp, args.id, agentic=args.agentic, tags=args.tag)
     if not attacks:
         print("no attacks selected", file=sys.stderr)
         return 2
@@ -215,6 +239,10 @@ def build_parser() -> argparse.ArgumentParser:
                      help="stop the scan after N requests (default 500; 0 = no cap)")
     gating(run)
     run.add_argument("--baseline", help="results JSON of an earlier scan to compare with (missing file = empty baseline)")
+    run.add_argument("--pack", action="append", metavar="NAME[@VERSION]",
+                     help="an organization pack from the platform (latest by default; repeatable); "
+                          "cached locally and used from the cache when the platform is unreachable")
+    run.add_argument("--platform", metavar="URL", help="platform URL for --pack when not uploading")
     run.add_argument("--upload", metavar="URL",
                      help="upload results to a Baitwire platform and compare with its baseline "
                           "(token in BAITWIRE_TOKEN); used instead of --baseline when the platform answers")
