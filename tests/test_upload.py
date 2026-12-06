@@ -167,3 +167,13 @@ def test_cli_stops_before_scanning_without_token(tmp_path, monkeypatch, capsys):
     code = cli.main(["run", "-t", str(target), "-o", str(tmp_path / "out"), "--upload", "https://bw.example"])
     assert code == 2 and "BAITWIRE_TOKEN" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
+
+
+def test_cli_does_not_gate_on_findings_the_platform_suppressed(tmp_path, target, monkeypatch, capsys):
+    accepted = answer("regression")
+    accepted["comparison"]["items"][0]["suppressed"] = "risk_accepted"
+    assert run(tmp_path, target, monkeypatch, Platform((201, accepted)), "--fail-on", "low") == 0
+    assert "not counted by the gate: 1 risk accepted" in capsys.readouterr().out
+    fp = answer("persisting")
+    fp["comparison"]["items"][0]["suppressed"] = "false_positive"
+    assert run(tmp_path, target, monkeypatch, Platform((201, fp)), "--fail-on", "low", "--fail-scope", "all") == 0

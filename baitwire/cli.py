@@ -12,7 +12,7 @@ from . import __version__
 from .loader import PackError, load_packs, load_target_config
 from .models import CATEGORIES, SEVERITIES, AttackResult
 from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10
-from .diff import BaselineError, compare, gate, load_results
+from .diff import BaselineError, compare, gate, load_results, suppressed
 from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, upload
 from .report import to_dict, write_html, write_json
 from .report.formats import write_junit, write_sarif
@@ -141,9 +141,15 @@ def _print_comparison(doc: dict) -> None:
     print(f"\nvs baseline: {c(str(k['regression']) + ' regressions', 'vulnerable')} · {k['new']} new · "
           f"{k['persisting']} persisting · {c(str(k['fixed']) + ' fixed', 'resistant')}")
     changes = {i["id"]: i["change"] for i in doc["comparison"]["items"]}
+    muted = suppressed(doc)
     for r in doc["results"]:
         if changes.get(r["id"]) in ("regression", "new", "fixed"):
-            print(f"  {changes[r['id']]:<10} {r['severity']:<8} {r['id']}")
+            note = f"  ({muted[r['id']].replace('_', ' ')})" if r["id"] in muted else ""
+            print(f"  {changes[r['id']]:<10} {r['severity']:<8} {r['id']}{note}")
+    if muted:
+        kinds = ", ".join(f"{sum(1 for k in muted.values() if k == kind)} {kind.replace('_', ' ')}"
+                          for kind in sorted(set(muted.values())))
+        print(f"  not counted by the gate: {kinds}")
 
 
 def _gate(doc: dict, args) -> int:

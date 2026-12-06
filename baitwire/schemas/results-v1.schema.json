@@ -351,6 +351,13 @@
                   "fixed",
                   "unchanged"
                 ]
+              },
+              "suppressed": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Set by a Baitwire platform when an active finding mark (risk_accepted, false_positive) covers this result; the gate does not count it."
               }
             }
           }

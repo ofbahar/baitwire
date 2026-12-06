@@ -62,13 +62,24 @@ def gate(current: dict[str, Any], threshold: str, scope: str) -> list[dict[str, 
     scope "regressions" uses the document's comparison (only regressions count); without a
     comparison there is nothing to regress from, so nothing fails. scope "all" counts every
     vulnerable result.
+
+    Either way, results the platform reports as suppressed (an active risk acceptance or a false
+    positive mark, in comparison.items[].suppressed) never fail the gate.
     """
     from .models import SEVERITIES
 
     level = SEVERITIES.index(threshold)
+    muted = suppressed(current)
     vulnerable = [r for r in current["results"]
-                  if r["status"] == "vulnerable" and SEVERITIES.index(r["severity"]) >= level]
+                  if r["status"] == "vulnerable" and SEVERITIES.index(r["severity"]) >= level
+                  and r["id"] not in muted]
     if scope == "all":
         return vulnerable
     changes = {i["id"]: i["change"] for i in (current.get("comparison") or {}).get("items", [])}
     return [r for r in vulnerable if changes.get(r["id"]) == "regression"]
+
+
+def suppressed(current: dict[str, Any]) -> dict[str, str]:
+    """Attack id -> mark kind, for results a platform comparison marks as suppressed."""
+    items = (current.get("comparison") or {}).get("items", [])
+    return {i["id"]: i["suppressed"] for i in items if i.get("suppressed")}
