@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>baitwire report · {{ report.target }}</title>
+<title>baitwire report · {{ report.target.description }}</title>
 <style>
   :root { --bg:#0b0d10; --card:#13171c; --line:#232a33; --text:#d8dde3; --muted:#8a95a3;
           --crit:#ff5c6c; --high:#ff9a4d; --med:#f4c542; --low:#6cb6ff; --ok:#4fd1a5; --err:#a78bfa;
@@ -38,7 +38,7 @@
 <body>
 <div class="wrap">
   <h1>baitwire report</h1>
-  <div class="muted">Target <span class="mono">{{ report.target }}</span> · {{ report.started }} → {{ report.finished }} · baitwire {{ report.tool.version }}</div>
+  <div class="muted">Target <span class="mono">{{ report.target.description }}</span> · {{ report.scan.started }} → {{ report.scan.finished }} · baitwire {{ report.tool.version }}</div>
 
   {% set s = report.summary %}
   <div class="cards">

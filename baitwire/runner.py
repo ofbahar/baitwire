@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import secrets
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -25,6 +28,19 @@ def new_variables() -> dict[str, str]:
     }
 
 
+SECRET_CONFIG_KEYS = ("api_key", "headers")
+
+
+def public_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Target config without credentials; safe to store in results and send to the platform."""
+    return {k: v for k, v in cfg.items() if k not in SECRET_CONFIG_KEYS}
+
+
+def config_hash(cfg: dict[str, Any]) -> str:
+    blob = json.dumps(public_config(cfg), sort_keys=True, ensure_ascii=False, default=str, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(blob.encode()).hexdigest()
+
+
 @dataclass
 class ScanResult:
     target: str
@@ -33,6 +49,13 @@ class ScanResult:
     variables: dict[str, str]
     results: list[AttackResult] = field(default_factory=list)
     config: dict[str, Any] = field(default_factory=dict)
+    id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    trials: int = 1
+    target_type: str = ""
+    target_id: str | None = None
+    config_hash: str = ""
+    status: str = "completed"  # completed | cancelled | budget_exhausted
+    requests: int = 0
 
 
 def select(attacks: list[Attack], categories=None, owasp=None, ids=None) -> list[Attack]:
@@ -87,7 +110,8 @@ def scan(
     target = build_target(target_cfg, variables)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     result = ScanResult(target=target.describe(), started=started, finished="", variables=variables,
-                        config={k: v for k, v in target_cfg.items() if k not in ("api_key", "headers")})
+                        config=public_config(target_cfg), trials=trials, target_type=str(target_cfg.get("type")),
+                        target_id=target_cfg.get("id"), config_hash=config_hash(target_cfg))
     try:
         for i, attack in enumerate(attacks, 1):
             ar = AttackResult(attack, [run_attack(target, attack, variables, t) for t in range(1, trials + 1)])

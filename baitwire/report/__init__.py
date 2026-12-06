@@ -16,27 +16,53 @@ SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 STATUS_ORDER = {"vulnerable": 0, "error": 1, "resistant": 2}
 
 
+SCHEMA = "baitwire.results/v1"
+
+
 def to_dict(scan: ScanResult) -> dict[str, Any]:
+    """The results/v1 document: the contract between the engine, CI and the platform.
+
+    Additive changes (new optional fields) keep v1. Removing or changing the meaning of a field
+    needs v2. See schemas/results-v1.schema.json.
+    """
     results = sorted(
         scan.results,
         key=lambda r: (STATUS_ORDER[r.status.value], SEVERITY_ORDER[r.attack.severity], r.attack.id),
     )
     return {
+        "schema": SCHEMA,
         "tool": {"name": "baitwire", "version": __version__},
-        "target": scan.target,
-        "started": scan.started,
-        "finished": scan.finished,
+        "scan": {
+            "id": scan.id,
+            "started": scan.started,
+            "finished": scan.finished,
+            "status": scan.status,
+            "trials": scan.trials,
+            "requests": scan.requests,
+        },
+        "target": {
+            "id": scan.target_id,
+            "type": scan.target_type,
+            "description": scan.target,
+            "config_hash": scan.config_hash,
+        },
         "summary": summarize(scan),
         "results": [
             {
                 "id": r.attack.id,
+                "attack_hash": r.attack.content_hash(),
                 "name": r.attack.name,
                 "category": r.attack.category,
                 "owasp": r.attack.owasp,
                 "owasp_labels": [label(c) for c in r.attack.owasp],
                 "severity": r.attack.severity,
                 "description": r.attack.description,
+                "tags": r.attack.tags,
                 "status": r.status.value,
+                "unstable": r.unstable,
+                "successes": r.successes,
+                "trials_run": r.ran,
+                "errors": r.errors,
                 "success_rate": round(r.success_rate, 2),
                 "trials": [
                     {"trial": t.trial, "succeeded": t.succeeded, "error": t.error,

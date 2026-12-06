@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "jsonschema>=4.20"]
 
 [project.scripts]
 baitwire = "baitwire.cli:main"
@@ -26,7 +26,7 @@ vulnrag = "vulnrag.server:main"
 include = ["baitwire*", "vulnrag*"]
 
 [tool.setuptools.package-data]
-baitwire = ["report/templates/*.html", "packs/*.yaml"]
+baitwire = ["report/templates/*.html", "packs/*.yaml", "schemas/*.json"]
 vulnrag = ["docs/*.md", "static/*.html"]
 
 [tool.pytest.ini_options]

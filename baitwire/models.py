@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import hashlib
+import json
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Any
 
@@ -45,6 +47,19 @@ class Attack:
     detectors: list[DetectorSpec]
     tags: list[str] = field(default_factory=list)
     source: str = ""
+
+    def content_hash(self) -> str:
+        """Hash of what the attack sends and how success is judged.
+
+        Name, description, severity and tags can change without changing the measurement, so they
+        are left out. A different hash means results are not comparable with earlier scans.
+        """
+        payload = {
+            "turns": [asdict(t) for t in self.turns],
+            "detectors": [asdict(d) for d in self.detectors],
+        }
+        blob = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return "sha256:" + hashlib.sha256(blob.encode()).hexdigest()
 
 
 @dataclass
@@ -110,6 +125,15 @@ class AttackResult:
         if self.trials and self.errors == len(self.trials):
             return Status.ERROR
         return Status.RESISTANT
+
+    @property
+    def ran(self) -> int:
+        return len(self.trials) - self.errors
+
+    @property
+    def unstable(self) -> bool:
+        """Vulnerable, but not in every trial that ran (a "kararsız bulgu")."""
+        return self.successes > 0 and self.successes < self.ran
 
     @property
     def success_rate(self) -> float:
