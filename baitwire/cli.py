@@ -13,6 +13,7 @@ from .loader import PackError, load_packs, load_target_config
 from .models import CATEGORIES, SEVERITIES, AttackResult
 from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10
 from .diff import BaselineError, compare, gate, load_results
+from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, upload
 from .report import to_dict, write_html, write_json
 from .report.formats import write_junit, write_sarif
 
@@ -58,6 +59,13 @@ def cmd_run(args) -> int:
     if not attacks:
         print("no attacks selected", file=sys.stderr)
         return 2
+    platform = None
+    if args.upload:
+        try:
+            platform = check_config(args.upload, cfg)
+        except UploadConfigError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     print(f"baitwire {__version__} · {len(attacks)} attacks × {args.trials} trial(s) · target: {args.target}\n")
     start = time.monotonic()
 
@@ -76,8 +84,20 @@ def cmd_run(args) -> int:
     summary = summarize(result)
     doc = to_dict(result)
 
-    if args.baseline:
+    uploaded, rejected = None, False
+    if platform:
+        try:
+            uploaded = upload(doc, *platform)
+            doc["comparison"] = uploaded["comparison"]
+        except UploadRejected as exc:
+            print(f"\nerror: upload failed: {exc}", file=sys.stderr)
+            rejected = True
+        except PlatformUnavailable as exc:
+            print(f"\nwarning: {exc}; continuing with the local report", file=sys.stderr)
+    if "comparison" not in doc and args.baseline:
         doc["comparison"] = compare(_baseline(Path(args.baseline)), doc)
+    if platform and "comparison" not in doc and args.fail_on and not args.fail_scope:
+        print("note: no comparison available, so --fail-on counts every finding", file=sys.stderr)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -101,7 +121,11 @@ def cmd_run(args) -> int:
     if "comparison" in doc:
         _print_comparison(doc)
     print("\nreports: " + "\n         ".join(str(p) for p in written))
-    return _gate(doc, args)
+    if uploaded:
+        base = f", compared with scan {uploaded['baseline']}" if uploaded.get("baseline") else ", no baseline yet"
+        print(f"uploaded: scan {uploaded['scan_id']}{base}")
+    gate_result = _gate(doc, args)
+    return 2 if rejected else gate_result
 
 
 def _baseline(path: Path) -> dict:
@@ -183,6 +207,9 @@ def build_parser() -> argparse.ArgumentParser:
                      help="stop the scan after N requests (default 500; 0 = no cap)")
     gating(run)
     run.add_argument("--baseline", help="results JSON of an earlier scan to compare with (missing file = empty baseline)")
+    run.add_argument("--upload", metavar="URL",
+                     help="upload results to a Baitwire platform and compare with its baseline "
+                          "(token in BAITWIRE_TOKEN); used instead of --baseline when the platform answers")
     run.set_defaults(fn=cmd_run)
 
     df = sub.add_parser("diff", help="compare two results files")

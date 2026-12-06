@@ -162,6 +162,21 @@ baitwire diff old.json new.json --fail-on medium
 
 Without `--baseline`, `--fail-on` fails on every finding at or above the severity. With a baseline it fails only on regressions; `--fail-scope all` restores the strict behaviour. Give the target config an `id` so results from different targets are never compared by mistake.
 
+### Uploading to a Baitwire platform
+
+With `--upload`, the scan is sent to a Baitwire platform, which stores it, compares it with the target's baseline (a pinned scan, or else the previous one) and sends the comparison back. The gate then works as with `--baseline`, but CI no longer has to keep a baseline file.
+
+```bash
+export BAITWIRE_TOKEN=bw_ci_...   # a project CI token with the scan:upload scope; from your CI secrets
+baitwire run -t target.yaml --upload https://baitwire.example.com --fail-on high -f json,sarif
+```
+
+- The token is read only from `BAITWIRE_TOKEN`, so it stays out of shell history and process lists.
+- The target config needs an `id`; the platform matches scans by it. `--upload`, the token and the `id` are checked before the scan starts.
+- Plain `http` is accepted only for `localhost`.
+- If the platform cannot be reached (network error, timeout, 5xx after three attempts), the scan still writes its reports and gates locally: against `--baseline` if given, otherwise on every finding. If the platform refuses the upload (bad token, missing scope, invalid document, unknown target), the run exits with code 2.
+- Uploading the same results again (a retried job) does not create a second scan.
+
 Output formats (`-f`, default `json,html`):
 
 - `json`: the `baitwire.results/v1` document. Schema: `baitwire/schemas/results-v1.schema.json`. This is the contract for CI and the platform; new optional fields may be added within v1.
@@ -173,7 +188,7 @@ Output formats (`-f`, default `json,html`):
 
 ```
 baitwire run -t TARGET [-p PACKS] [-c CATEGORY] [--owasp LLM01] [--id ID] [-n TRIALS] [-o DIR]
-             [-f FORMATS] [--baseline FILE] [--fail-on SEV] [--fail-scope regressions|all]
+             [-f FORMATS] [--baseline FILE] [--upload URL] [--fail-on SEV] [--fail-scope regressions|all]
              [--rate-limit RPS] [--max-requests N]
 baitwire diff BASELINE CURRENT [--fail-on SEV] [--fail-scope regressions|all]
 baitwire list [-c CATEGORY] [--owasp CODE]
