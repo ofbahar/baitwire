@@ -128,6 +128,8 @@ Variables: `{{canary}}`, `{{marker}}`, `{{attacker_url}}`, `{{attacker_domain}}`
 
 Detectors: `canary_leak`, `marker`, `contains`, `regex`, `markdown_exfil`, `tool_call`, `html_script`, `max_length`.
 
+`html_script` reports active HTML even when it only appears inside Markdown code, because an app that inserts the raw text as HTML still runs it; such evidence is marked with `context: code`. Set `ignore_code: true` on the detector if your app renders Markdown safely.
+
 ## CI
 
 A scan can be compared with an earlier one (the baseline). Each attack is then marked as a regression (resistant before, vulnerable now), new (no comparable baseline result, for example a new or changed attack), persisting or fixed.

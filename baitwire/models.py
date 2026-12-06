@@ -85,6 +85,9 @@ class TargetResponse:
 class Evidence:
     detector: str
     detail: str
+    # Where the evidence was found when that changes how risky it is, e.g. "code" for HTML that
+    # only appears inside Markdown code. None means plain output.
+    context: str | None = None
 
 
 class Status(str, Enum):
