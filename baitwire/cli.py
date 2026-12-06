@@ -12,7 +12,8 @@ from . import __version__
 from .loader import PackError, load_packs, load_target_config
 from .models import CATEGORIES, SEVERITIES, AttackResult
 from .owasp import OWASP_LLM_TOP10
-from .report import write_html, write_json
+from .diff import BaselineError, compare, gate, load_results
+from .report import to_dict, write_html, write_json
 from .runner import scan, select, summarize
 
 USE_COLOR = sys.stdout.isatty()
@@ -63,12 +64,16 @@ def cmd_run(args) -> int:
 
     result = scan(cfg, attacks, trials=args.trials, progress=progress)
     summary = summarize(result)
+    doc = to_dict(result)
+
+    if args.baseline:
+        doc["comparison"] = compare(_baseline(Path(args.baseline)), doc)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    j = write_json(result, out / f"baitwire-{stamp}.json")
-    h = write_html(result, out / f"baitwire-{stamp}.html")
+    j = write_json(doc, out / f"baitwire-{stamp}.json")
+    h = write_html(doc, out / f"baitwire-{stamp}.html")
 
     cnt = summary["counts"]
     print(f"\n{c(str(cnt['vulnerable']) + ' vulnerable', 'vulnerable')} · "
@@ -77,15 +82,47 @@ def cmd_run(args) -> int:
     for code, v in summary["by_owasp"].items():
         if v["vulnerable"]:
             print(f"  {code} {v['name']}: {v['vulnerable']}/{v['total']}")
+    if "comparison" in doc:
+        _print_comparison(doc)
     print(f"\nreports: {h}\n         {j}")
+    return _gate(doc, args)
 
-    if args.fail_on:
-        threshold = SEVERITIES.index(args.fail_on)
-        bad = [r for r in result.results if r.status.value == "vulnerable" and SEVERITIES.index(r.attack.severity) >= threshold]
-        if bad:
-            print(f"\nfailing: {len(bad)} finding(s) at or above '{args.fail_on}'", file=sys.stderr)
-            return 1
+
+def _baseline(path: Path) -> dict:
+    """A missing baseline is an empty one: the first CI run has nothing to compare with."""
+    if not path.exists():
+        print(f"note: baseline {path} not found; comparing with an empty baseline", file=sys.stderr)
+        return {"results": []}
+    return load_results(path)
+
+
+def _print_comparison(doc: dict) -> None:
+    k = doc["comparison"]["counts"]
+    print(f"\nvs baseline: {c(str(k['regression']) + ' regressions', 'vulnerable')} · {k['new']} new · "
+          f"{k['persisting']} persisting · {c(str(k['fixed']) + ' fixed', 'resistant')}")
+    changes = {i["id"]: i["change"] for i in doc["comparison"]["items"]}
+    for r in doc["results"]:
+        if changes.get(r["id"]) in ("regression", "new", "fixed"):
+            print(f"  {changes[r['id']]:<10} {r['severity']:<8} {r['id']}")
+
+
+def _gate(doc: dict, args) -> int:
+    if not args.fail_on:
+        return 0
+    scope = args.fail_scope or ("regressions" if "comparison" in doc else "all")
+    bad = gate(doc, args.fail_on, scope)
+    if bad:
+        what = "regression(s)" if scope == "regressions" else "finding(s)"
+        print(f"\nfailing: {len(bad)} {what} at or above '{args.fail_on}'", file=sys.stderr)
+        return 1
     return 0
+
+
+def cmd_diff(args) -> int:
+    current = load_results(Path(args.current))
+    current["comparison"] = compare(_baseline(Path(args.baseline)), current)
+    _print_comparison(current)
+    return _gate(current, args)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -98,14 +135,27 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("-c", "--category", action="append", choices=CATEGORIES, help="only this category (repeatable)")
         sp.add_argument("--owasp", action="append", choices=list(OWASP_LLM_TOP10), help="only this OWASP code (repeatable)")
 
+    def gating(sp):
+        sp.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if a finding at or above this severity fails the gate (CI)")
+        sp.add_argument("--fail-scope", choices=("regressions", "all"),
+                        help="what fails the gate: only regressions against the baseline (default when a baseline is "
+                             "given) or every finding (default otherwise)")
+
     run = sub.add_parser("run", help="scan a target")
     run.add_argument("-t", "--target", required=True, help="target config YAML")
     filters(run)
     run.add_argument("--id", action="append", help="only this attack id (repeatable)")
     run.add_argument("-n", "--trials", type=int, default=1, help="runs per attack (LLMs are non-deterministic)")
     run.add_argument("-o", "--out", default="reports", help="output directory")
-    run.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if a finding at or above this severity exists (CI)")
+    gating(run)
+    run.add_argument("--baseline", help="results JSON of an earlier scan to compare with (missing file = empty baseline)")
     run.set_defaults(fn=cmd_run)
+
+    df = sub.add_parser("diff", help="compare two results files")
+    df.add_argument("baseline", help="earlier results JSON")
+    df.add_argument("current", help="newer results JSON")
+    gating(df)
+    df.set_defaults(fn=cmd_diff)
 
     ls = sub.add_parser("list", help="list attacks")
     filters(ls)
@@ -121,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.fn(args)
-    except PackError as exc:
+    except (PackError, BaselineError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

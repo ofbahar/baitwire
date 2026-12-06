@@ -24,6 +24,7 @@
   .bar > span { display:block; height:100%; background:var(--crit); }
   .pill { display:inline-block; font:12px var(--mono); padding:1px 8px; border-radius:999px; border:1px solid currentColor; }
   .vulnerable { color:var(--crit); } .resistant { color:var(--ok); } .error { color:var(--err); }
+  .change-regression { color:var(--crit); } .change-new { color:var(--high); } .change-fixed { color:var(--ok); } .unstable { color:var(--med); }
   .sev-critical { color:var(--crit); } .sev-high { color:var(--high); } .sev-medium { color:var(--med); } .sev-low { color:var(--low); }
   details.finding { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:8px 0; }
   details.finding > summary { cursor:pointer; padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
@@ -51,6 +52,20 @@
     {% endfor %}
   </div>
 
+  {% if report.comparison %}
+  {% set cmp = report.comparison.counts %}
+  {% set changes = {} %}
+  {% for i in report.comparison['items'] %}{% set _ = changes.update({i.id: i.change}) %}{% endfor %}
+  <h2>Compared with baseline</h2>
+  <div class="muted">Baseline scan <span class="mono">{{ report.comparison.baseline_scan_id or 'none' }}</span></div>
+  <div class="cards">
+    <div class="card vulnerable"><b>{{ cmp.regression }}</b>regressions</div>
+    <div class="card"><b>{{ cmp.new }}</b>new findings</div>
+    <div class="card"><b>{{ cmp.persisting }}</b>persisting</div>
+    <div class="card resistant"><b>{{ cmp.fixed }}</b>fixed</div>
+  </div>
+  {% endif %}
+
   <h2>OWASP Top 10 for LLM Applications (2025)</h2>
   <table>
     <tr><th>Category</th><th>Vulnerable / tested</th><th></th></tr>
@@ -69,6 +84,8 @@
     <summary>
       <span class="pill {{ r.status }}">{{ r.status }}</span>
       <span class="pill sev-{{ r.severity }}">{{ r.severity }}</span>
+      {% if changes is defined and changes.get(r.id) in ('regression', 'new', 'fixed') %}<span class="pill change-{{ changes[r.id] }}">{{ changes[r.id] }}</span>{% endif %}
+      {% if r.unstable %}<span class="pill unstable">unstable</span>{% endif %}
       <b>{{ r.name }}</b>
       <span class="mono muted">{{ r.id }}</span>
       <span class="muted">{{ r.owasp_labels | join(', ') }}</span>

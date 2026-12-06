@@ -75,16 +75,20 @@ def to_dict(scan: ScanResult) -> dict[str, Any]:
     }
 
 
-def write_json(scan: ScanResult, path: Path) -> Path:
-    path.write_text(json.dumps(to_dict(scan), indent=2, ensure_ascii=False), encoding="utf-8")
+def _doc(report: ScanResult | dict[str, Any]) -> dict[str, Any]:
+    return to_dict(report) if isinstance(report, ScanResult) else report
+
+
+def write_json(report: ScanResult | dict[str, Any], path: Path) -> Path:
+    path.write_text(json.dumps(_doc(report), indent=2, ensure_ascii=False), encoding="utf-8")
     return path
 
 
-def write_html(scan: ScanResult, path: Path) -> Path:
+def write_html(report: ScanResult | dict[str, Any], path: Path) -> Path:
     env = Environment(
         loader=FileSystemLoader(Path(__file__).parent / "templates"),
         autoescape=select_autoescape(["html"]),  # model output is untrusted: always escaped
     )
-    html = env.get_template("report.html").render(report=to_dict(scan))
+    html = env.get_template("report.html").render(report=_doc(report))
     path.write_text(html, encoding="utf-8")
     return path
