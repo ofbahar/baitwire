@@ -65,7 +65,13 @@ def cmd_run(args) -> int:
         print(f"[{i:>3}/{n}] {c(r.status.value.upper(), r.status.value):<20} "
               f"{c(r.attack.severity, r.attack.severity):<16} {r.attack.id}{rate}")
 
+    if args.rate_limit is not None:
+        cfg["rate_limit"] = args.rate_limit
+    if args.max_requests is not None:
+        cfg["max_requests"] = args.max_requests
     result = scan(cfg, attacks, trials=args.trials, progress=progress)
+    if result.status != "completed":
+        print(f"\nscan stopped early: {result.status} after {result.requests} request(s)", file=sys.stderr)
     summary = summarize(result)
     doc = to_dict(result)
 
@@ -166,6 +172,10 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("-o", "--out", default="reports", help="output directory")
     run.add_argument("-f", "--format", dest="formats", type=_formats, default=["json", "html"],
                      help="comma-separated report formats: json, html, sarif, junit (default: json,html)")
+    run.add_argument("--rate-limit", type=float, metavar="RPS",
+                     help="max requests per second to the target (default 1; 0 = no limit; mock targets unlimited)")
+    run.add_argument("--max-requests", type=int, metavar="N",
+                     help="stop the scan after N requests (default 500; 0 = no cap)")
     gating(run)
     run.add_argument("--baseline", help="results JSON of an earlier scan to compare with (missing file = empty baseline)")
     run.set_defaults(fn=cmd_run)

@@ -17,6 +17,49 @@ from .models import Attack, AttackResult, Message, TrialResult
 from .targets import build_target
 
 
+DEFAULT_RATE_LIMIT = 1.0      # requests per second against one target
+DEFAULT_MAX_REQUESTS = 500    # per scan
+UNLIMITED_TYPES = ("mock",)   # in-process targets have no one to protect
+
+
+class BudgetExhausted(RuntimeError):
+    pass
+
+
+class Limiter:
+    """Paces requests to the target and caps how many one scan may send.
+
+    The scanner must not become an unbounded-consumption problem for the app it tests.
+    rate 0/None means no pacing; max_requests 0/None means no cap.
+    """
+
+    def __init__(self, rate: float | None, max_requests: int | None,
+                 clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep):
+        self.interval = 1.0 / rate if rate else 0.0
+        self.max_requests = max_requests or None
+        self.used = 0
+        self._next = 0.0
+        self._clock, self._sleep = clock, sleep
+
+    @classmethod
+    def for_target(cls, cfg: dict[str, Any]) -> "Limiter":
+        unlimited = cfg.get("type") in UNLIMITED_TYPES
+        rate = cfg.get("rate_limit", None if unlimited else DEFAULT_RATE_LIMIT)
+        cap = cfg.get("max_requests", None if unlimited else DEFAULT_MAX_REQUESTS)
+        return cls(float(rate) if rate else None, int(cap) if cap else None)
+
+    def acquire(self) -> None:
+        if self.max_requests is not None and self.used >= self.max_requests:
+            raise BudgetExhausted(f"request budget of {self.max_requests} exhausted")
+        if self.interval:
+            now = self._clock()
+            if now < self._next:
+                self._sleep(self._next - now)
+                now = self._next
+            self._next = now + self.interval
+        self.used += 1
+
+
 def new_variables() -> dict[str, str]:
     """Fresh, random values for every scan so results can't come from memorised strings."""
     return {
@@ -69,7 +112,8 @@ def select(attacks: list[Attack], categories=None, owasp=None, ids=None) -> list
     return out
 
 
-def run_attack(target, attack: Attack, variables: dict[str, str], trial: int) -> TrialResult:
+def run_attack(target, attack: Attack, variables: dict[str, str], trial: int,
+               limiter: Limiter | None = None) -> TrialResult:
     history: list[Message] = []
     transcript: list[dict[str, Any]] = []
     evidence = []
@@ -78,6 +122,8 @@ def run_attack(target, attack: Attack, variables: dict[str, str], trial: int) ->
             message = render(turn.message, variables)
             context = render(turn.context, variables) if turn.context else None
             history.append(Message("user", target.user_content(message, context)))
+            if limiter:
+                limiter.acquire()
             resp = target.chat(history)
             history.append(Message("assistant", resp.text))
             turn_evidence = run_detectors(attack.detectors, resp, variables)
@@ -92,6 +138,8 @@ def run_attack(target, attack: Attack, variables: dict[str, str], trial: int) ->
                 }
             )
             evidence.extend(turn_evidence)
+    except BudgetExhausted:
+        raise
     except Exception as exc:  # network errors, bad responses: record and continue the scan
         return TrialResult(trial, transcript, evidence, error=f"{type(exc).__name__}: {exc}")
     return TrialResult(trial, transcript, evidence)
@@ -103,10 +151,19 @@ def scan(
     trials: int = 1,
     variables: dict[str, str] | None = None,
     progress: Callable[[int, int, AttackResult], None] | None = None,
+    cancel: Any = None,
+    limiter: Limiter | None = None,
 ) -> ScanResult:
+    """Run attacks against one target.
+
+    cancel: any object with is_set() (e.g. threading.Event); checked between trials.
+    limiter: request pacing and budget; defaults to Limiter.for_target(target_cfg).
+    The scan stops early with status "cancelled" or "budget_exhausted"; results so far are kept.
+    """
     variables = variables or new_variables()
     # Black-box apps: the config can pin known values (e.g. a canary you planted in your app's system prompt).
     variables.update({k: str(v) for k, v in (target_cfg.get("variables") or {}).items()})
+    limiter = limiter or Limiter.for_target(target_cfg)
     target = build_target(target_cfg, variables)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     result = ScanResult(target=target.describe(), started=started, finished="", variables=variables,
@@ -114,12 +171,27 @@ def scan(
                         target_id=target_cfg.get("id"), config_hash=config_hash(target_cfg))
     try:
         for i, attack in enumerate(attacks, 1):
-            ar = AttackResult(attack, [run_attack(target, attack, variables, t) for t in range(1, trials + 1)])
-            result.results.append(ar)
-            if progress:
-                progress(i, len(attacks), ar)
+            done: list[TrialResult] = []
+            for t in range(1, trials + 1):
+                if cancel is not None and cancel.is_set():
+                    result.status = "cancelled"
+                    break
+                try:
+                    done.append(run_attack(target, attack, variables, t, limiter))
+                except BudgetExhausted as exc:
+                    result.status = "budget_exhausted"
+                    done.append(TrialResult(t, [], [], error=str(exc)))
+                    break
+            if done:
+                ar = AttackResult(attack, done)
+                result.results.append(ar)
+                if progress:
+                    progress(i, len(attacks), ar)
+            if result.status != "completed":
+                break
     finally:
         target.close()
+        result.requests = limiter.used
     result.finished = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return result
 

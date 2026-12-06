@@ -7,6 +7,7 @@ body:
   message: "{{message}}"
   history: "{{history}}"
 response_path: reply
+rate_limit: 0           # local demo app: no pacing needed (default is 1 request/second)
 tool_calls_path: tool_calls
 # Black-box testing: you can't change the app's system prompt from the scanner, so plant a known
 # canary and marker in it (vulnrag's defaults below) and tell baitwire what to look for.
