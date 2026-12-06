@@ -68,9 +68,18 @@ def _platform_packs(args) -> list:
     if not token:
         raise UploadConfigError("--pack needs a CI token with the packs:read scope in BAITWIRE_TOKEN")
     fetched = fetch_packs(args.pack, url, token, warn=lambda m: print(f"warning: {m}", file=sys.stderr))
-    for name, version, attacks in fetched:
-        print(f"pack {name}@{version}: {len(attacks)} attacks")
-    return [a for _n, _v, attacks in fetched for a in attacks]
+    versions: dict[str, int] = {}
+    attacks: list = []
+    for name, version, pack_attacks in fetched:
+        if name in versions:
+            if versions[name] != version:
+                raise UploadConfigError(f"--pack {name} is given twice with different versions "
+                                        f"({versions[name]} and {version}); keep one")
+            continue  # the same version twice, e.g. NAME and NAME@3 when 3 is the latest
+        versions[name] = version
+        print(f"pack {name}@{version}: {len(pack_attacks)} attacks")
+        attacks += pack_attacks
+    return attacks
 
 
 def cmd_run(args) -> int:

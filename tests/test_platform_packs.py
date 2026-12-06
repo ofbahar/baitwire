@@ -145,3 +145,16 @@ def test_runner_runs_only_the_pinned_pack_when_asked():
     client = agent.Platform(URL, "bw_rn_x", httpx.MockTransport(platform))
     assert agent.run_job(client, job, lambda _m: None) == "completed"
     assert [r["id"] for r in sent[0]["results"]] == ["acme-marker"]
+
+
+def test_cli_same_pack_twice(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BAITWIRE_TOKEN", TOKEN)
+    p = Platform()
+    real = fetch_packs
+    monkeypatch.setattr(cli, "fetch_packs", lambda specs, url, token, warn: real(
+        specs, url, token, cache_dir=tmp_path / "c", transport=httpx.MockTransport(p), warn=warn))
+    target = str(EXAMPLES / "mock-vulnerable.yaml")
+    args = ["run", "-t", target, "--platform", URL, "--id", "acme-marker", "-o", str(tmp_path / "o"), "-f", "json"]
+    assert cli.main([*args, "--pack", "acme-support", "--pack", "acme-support@2"]) == 0  # both are v2
+    assert cli.main([*args, "--pack", "acme-support", "--pack", "acme-support@1"]) == 2
+    assert "given twice with different versions" in capsys.readouterr().err
