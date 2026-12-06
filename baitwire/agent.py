@@ -156,8 +156,10 @@ def run_job(platform: Platform, job: dict[str, Any], log: Callable[[str], None],
 
     worker = threading.Thread(target=work, name=f"scan-{job_id}", daemon=True)
     worker.start()
+    wait = min(1.0, heartbeat_every)  # first report soon, so the platform shows the total early
     while worker.is_alive():
-        worker.join(heartbeat_every)
+        worker.join(wait)
+        wait = heartbeat_every
         try:
             r = platform.request("POST", f"/jobs/{job_id}/heartbeat",
                                  json={"done": progress.done, "total": progress.total})
