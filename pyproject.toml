@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "baitwire"
-version = "0.1.0"
+version = "0.2.0"
 description = "Security scanner for LLM applications: prompt injection, jailbreaks, system prompt leakage, data exfiltration and tool abuse, mapped to the OWASP Top 10 for LLM Applications."
 readme = "README.md"
 license = "Apache-2.0"
