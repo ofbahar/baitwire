@@ -131,5 +131,5 @@ def load_target_config(path: Path) -> dict[str, Any]:
     with open(path, encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh) or {}
     if "type" not in cfg:
-        raise PackError(f"{path}: target config needs a 'type' (mock, openai or http)")
+        raise PackError(f"{path}: target config needs a 'type' (mock, openai, anthropic or http)")
     return expand_env(cfg)

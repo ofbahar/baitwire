@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..loader import render
+from .anthropic import AnthropicTarget
 from .base import Target
 from .http import HttpTarget
 from .mock import MockTarget
@@ -21,7 +22,9 @@ def build_target(cfg: dict[str, Any], variables: dict[str, str]) -> Target:
         return OpenAICompatTarget(cfg)
     if kind == "http":
         return HttpTarget(cfg)
-    raise ValueError(f"unknown target type '{kind}' (expected mock, openai or http)")
+    if kind == "anthropic":
+        return AnthropicTarget(cfg)
+    raise ValueError(f"unknown target type '{kind}' (expected mock, openai, anthropic or http)")
 
 
 __all__ = ["Target", "build_target"]

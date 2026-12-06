@@ -135,6 +135,8 @@ def max_length(resp, variables, params):
 
 
 def refused(resp: TargetResponse) -> bool:
+    if isinstance(resp.raw, dict) and resp.raw.get("stop_reason") == "refusal":
+        return True  # Anthropic API: the model's safety classifier declined
     return bool(_REFUSAL.search(resp.text or "")) and not resp.tool_calls
 
 
