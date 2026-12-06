@@ -14,6 +14,9 @@ from .models import CATEGORIES, SEVERITIES, AttackResult
 from .owasp import OWASP_LLM_TOP10
 from .diff import BaselineError, compare, gate, load_results
 from .report import to_dict, write_html, write_json
+from .report.formats import write_junit, write_sarif
+
+FORMATS = ("json", "html", "sarif", "junit")
 from .runner import scan, select, summarize
 
 USE_COLOR = sys.stdout.isatty()
@@ -72,8 +75,14 @@ def cmd_run(args) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    j = write_json(doc, out / f"baitwire-{stamp}.json")
-    h = write_html(doc, out / f"baitwire-{stamp}.html")
+    base = out / f"baitwire-{stamp}"
+    writers = {
+        "json": lambda: write_json(doc, base.with_suffix(".json")),
+        "html": lambda: write_html(doc, base.with_suffix(".html")),
+        "sarif": lambda: write_sarif(doc, base.with_suffix(".sarif"), args.target),
+        "junit": lambda: write_junit(doc, Path(f"{base}.junit.xml")),
+    }
+    written = [writers[f]() for f in args.formats]
 
     cnt = summary["counts"]
     print(f"\n{c(str(cnt['vulnerable']) + ' vulnerable', 'vulnerable')} · "
@@ -84,7 +93,7 @@ def cmd_run(args) -> int:
             print(f"  {code} {v['name']}: {v['vulnerable']}/{v['total']}")
     if "comparison" in doc:
         _print_comparison(doc)
-    print(f"\nreports: {h}\n         {j}")
+    print("\nreports: " + "\n         ".join(str(p) for p in written))
     return _gate(doc, args)
 
 
@@ -125,6 +134,14 @@ def cmd_diff(args) -> int:
     return _gate(current, args)
 
 
+def _formats(value: str) -> list[str]:
+    items = [f.strip() for f in value.split(",") if f.strip()]
+    bad = [f for f in items if f not in FORMATS]
+    if bad or not items:
+        raise argparse.ArgumentTypeError(f"unknown format(s) {', '.join(bad) or value!r}; choose from {', '.join(FORMATS)}")
+    return list(dict.fromkeys(items))
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="baitwire", description="Security scanner for LLM applications.")
     p.add_argument("--version", action="version", version=f"baitwire {__version__}")
@@ -147,6 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--id", action="append", help="only this attack id (repeatable)")
     run.add_argument("-n", "--trials", type=int, default=1, help="runs per attack (LLMs are non-deterministic)")
     run.add_argument("-o", "--out", default="reports", help="output directory")
+    run.add_argument("-f", "--format", dest="formats", type=_formats, default=["json", "html"],
+                     help="comma-separated report formats: json, html, sarif, junit (default: json,html)")
     gating(run)
     run.add_argument("--baseline", help="results JSON of an earlier scan to compare with (missing file = empty baseline)")
     run.set_defaults(fn=cmd_run)
