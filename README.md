@@ -177,6 +177,19 @@ baitwire run -t target.yaml --upload https://baitwire.example.com --fail-on high
 - If the platform cannot be reached (network error, timeout, 5xx after three attempts), the scan still writes its reports and gates locally: against `--baseline` if given, otherwise on every finding. If the platform refuses the upload (bad token, missing scope, invalid document, unknown target), the run exits with code 2.
 - Uploading the same results again (a retried job) does not create a second scan.
 
+### Runner (scans started from the platform)
+
+For scans started from the platform (and, later, scheduled ones), `baitwire runner` takes jobs from it. It runs next to the application, opens only outgoing HTTPS connections and needs no inbound port:
+
+```bash
+baitwire runner --url https://baitwire.example.com --registration-token bw_rr_...   # first start
+baitwire runner --url https://baitwire.example.com                                    # later starts
+```
+
+- The registration token comes from the platform's Runners page and works once. The runner keeps its own token in `~/.config/baitwire/runner.json` (mode 0600; `--state-file` to move it) and rotates it daily.
+- A job carries the target config kept on the platform and the values of the secrets it references. They stay in memory for that scan only; the runner writes no reports and logs no secrets.
+- The platform can cancel a running scan; partial results are still sent. If the runner stops, the platform marks its job failed after two minutes.
+
 Output formats (`-f`, default `json,html`):
 
 - `json`: the `baitwire.results/v1` document. Schema: `baitwire/schemas/results-v1.schema.json`. This is the contract for CI and the platform; new optional fields may be added within v1.
@@ -191,6 +204,7 @@ baitwire run -t TARGET [-p PACKS] [-c CATEGORY] [--owasp LLM01] [--id ID] [-n TR
              [-f FORMATS] [--baseline FILE] [--upload URL] [--fail-on SEV] [--fail-scope regressions|all]
              [--rate-limit RPS] [--max-requests N]
 baitwire diff BASELINE CURRENT [--fail-on SEV] [--fail-scope regressions|all]
+baitwire runner --url URL [--registration-token T] [--name NAME] [--state-file FILE] [--once]
 baitwire list [-c CATEGORY] [--owasp CODE]
 baitwire validate [-p PACKS]
 ```

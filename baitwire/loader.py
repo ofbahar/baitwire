@@ -6,7 +6,7 @@ import base64
 import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import yaml
 
@@ -35,15 +35,20 @@ def render(text: str, variables: dict[str, str]) -> str:
     return _B64_BLOCK.sub(lambda m: base64.b64encode(m.group(1).encode()).decode(), out)
 
 
+def expand_vars(value: Any, variables: Mapping[str, str]) -> Any:
+    """Expand ${VAR} from `variables` in strings inside nested config values; unknown names become ''."""
+    if isinstance(value, str):
+        return _ENV.sub(lambda m: variables.get(m.group(1), ""), value)
+    if isinstance(value, dict):
+        return {k: expand_vars(v, variables) for k, v in value.items()}
+    if isinstance(value, list):
+        return [expand_vars(v, variables) for v in value]
+    return value
+
+
 def expand_env(value: Any) -> Any:
     """Expand ${VAR} from the environment in strings inside nested config values."""
-    if isinstance(value, str):
-        return _ENV.sub(lambda m: os.environ.get(m.group(1), ""), value)
-    if isinstance(value, dict):
-        return {k: expand_env(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [expand_env(v) for v in value]
-    return value
+    return expand_vars(value, os.environ)
 
 
 def _require(d: dict, key: str, where: str) -> Any:

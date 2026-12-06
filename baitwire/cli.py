@@ -12,6 +12,7 @@ from . import __version__
 from .loader import PackError, load_packs, load_target_config
 from .models import CATEGORIES, SEVERITIES, AttackResult
 from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10
+from .agent import cmd_runner
 from .diff import BaselineError, compare, gate, load_results, suppressed
 from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, upload
 from .report import to_dict, write_html, write_json
@@ -123,7 +124,8 @@ def cmd_run(args) -> int:
     print("\nreports: " + "\n         ".join(str(p) for p in written))
     if uploaded:
         base = f", compared with scan {uploaded['baseline']}" if uploaded.get("baseline") else ", no baseline yet"
-        print(f"uploaded: scan {uploaded['scan_id']}{base}")
+        ref = f"#{uploaded['number']}" if uploaded.get("number") else uploaded["scan_id"]
+        print(f"uploaded: scan {ref}{base}")
     gate_result = _gate(doc, args)
     return 2 if rejected else gate_result
 
@@ -231,6 +233,15 @@ def build_parser() -> argparse.ArgumentParser:
     val = sub.add_parser("validate", help="validate attack packs")
     val.add_argument("-p", "--packs", nargs="+")
     val.set_defaults(fn=cmd_validate)
+
+    rn = sub.add_parser("runner", help="take scan jobs from a Baitwire platform (hybrid and on-prem)")
+    rn.add_argument("--url", required=True, help="platform URL, e.g. https://baitwire.example.com")
+    rn.add_argument("--registration-token", help="single-use token from the platform's Runners page, needed once "
+                                                  "(or BAITWIRE_REGISTRATION_TOKEN)")
+    rn.add_argument("--name", help="name shown on the platform (default: host name)")
+    rn.add_argument("--state-file", help="where the runner keeps its own token (default: ~/.config/baitwire/runner.json)")
+    rn.add_argument("--once", action="store_true", help="wait for one job (or one empty poll), run it and exit")
+    rn.set_defaults(fn=cmd_runner)
     return p
 
 

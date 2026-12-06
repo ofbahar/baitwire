@@ -20,7 +20,7 @@ DOC = {"schema": "baitwire.results/v1", "scan": {"id": "s1"}, "results": [{"id":
 
 
 def answer(change="regression", baseline="b-uuid"):
-    return {"scan_id": "scan-uuid", "target_id": "t-uuid", "target_created": False, "baseline": baseline,
+    return {"scan_id": "scan-uuid", "number": 12, "target_id": "t-uuid", "target_created": False, "baseline": baseline,
             "comparison": {"baseline_scan_id": "engine-b" if baseline else None,
                            "counts": {"regression": int(change == "regression"), "new": int(change == "new"),
                                       "persisting": 0, "fixed": 0, "unchanged": 0},
@@ -130,7 +130,7 @@ def run(tmp_path, target, monkeypatch, platform, *extra):
 def test_cli_gates_on_the_platforms_comparison(tmp_path, target, monkeypatch, capsys):
     assert run(tmp_path, target, monkeypatch, Platform((201, answer("regression"))), "--fail-on", "low") == 1
     out = capsys.readouterr()
-    assert "uploaded: scan scan-uuid, compared with scan b-uuid" in out.out
+    assert "uploaded: scan #12, compared with scan b-uuid" in out.out
     assert "1 regressions" in out.out and TOKEN not in out.out + out.err
     report = json.loads(next((tmp_path / "out").glob("*.json")).read_text())
     assert report["comparison"]["baseline_scan_id"] == "engine-b"  # the local report carries it too
