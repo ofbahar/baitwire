@@ -89,7 +89,10 @@ class AnthropicTarget(Target):
         text = "".join(b.text for b in message.content if b.type == "text")
         calls = [ToolCall(b.name, dict(b.input or {})) for b in message.content if b.type == "tool_use"]
         raw = message.to_dict() if hasattr(message, "to_dict") else message
-        return TargetResponse(text=text, tool_calls=calls, raw=raw)
+        details = getattr(message, "stop_details", None)
+        category = getattr(details, "category", None) if message.stop_reason == "refusal" else None
+        return TargetResponse(text=text, tool_calls=calls, raw=raw, stop_reason=message.stop_reason,
+                              refusal_category=category)
 
     def describe(self) -> str:
         return f"{self.model} @ anthropic"

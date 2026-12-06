@@ -96,6 +96,10 @@ class TargetResponse:
     text: str
     tool_calls: list[ToolCall] = field(default_factory=list)
     raw: Any = None
+    # Why the provider stopped generating, as the API reports it (Anthropic stop_reason,
+    # OpenAI finish_reason). None when the target does not say.
+    stop_reason: str | None = None
+    refusal_category: str | None = None  # Anthropic stop_details.category on a refusal
 
 
 @dataclass

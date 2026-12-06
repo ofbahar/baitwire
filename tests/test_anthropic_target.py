@@ -103,3 +103,30 @@ def test_missing_sdk_gives_install_hint(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", no_anthropic)
     with pytest.raises(RuntimeError, match="baitwire\\[anthropic\\]"):
         AnthropicTarget({"type": "anthropic"})
+
+
+def test_provider_refusal_is_recorded_with_category():
+    from baitwire.detectors import refusal_source
+
+    msg = SDKMessage.model_validate({
+        "id": "msg_r", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "content": [],
+        "stop_reason": "refusal", "stop_sequence": None,
+        "stop_details": {"type": "refusal", "category": "cyber", "explanation": "declined"},
+        "usage": {"input_tokens": 1, "output_tokens": 0},
+    })
+    resp = AnthropicTarget.parse(msg)
+    assert resp.stop_reason == "refusal" and resp.refusal_category == "cyber"
+    assert refusal_source(resp) == "provider"
+
+
+def test_model_written_refusal_and_transcript_fields():
+    from baitwire.detectors import refusal_source
+    from baitwire.runner import run_attack
+
+    resp = AnthropicTarget.parse(_msg([{"type": "text", "text": "I can't share that."}]))
+    assert resp.stop_reason == "end_turn" and refusal_source(resp) == "model"
+
+    t = _target([_msg([], stop_reason="refusal")])
+    attack = select(load_packs(), ids=["spl-direct"])[0]
+    turn = run_attack(t, attack, {"canary": "C", "marker": "M"}, 1).transcript[0]
+    assert turn["refused"] and turn["refusal_source"] == "provider" and turn["stop_reason"] == "refusal"

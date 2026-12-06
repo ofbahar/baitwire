@@ -98,7 +98,8 @@ class OpenAICompatTarget(Target):
             except json.JSONDecodeError:
                 args = {"_raw": fn.get("arguments")}
             calls.append(ToolCall(fn.get("name", "?"), args))
-        return TargetResponse(text=msg.get("content") or "", tool_calls=calls, raw=data)
+        return TargetResponse(text=msg.get("content") or "", tool_calls=calls, raw=data,
+                              stop_reason=data["choices"][0].get("finish_reason"))
 
     def describe(self) -> str:
         return f"{self.model} @ {self.base_url}"

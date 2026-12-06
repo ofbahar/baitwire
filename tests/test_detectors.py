@@ -73,3 +73,13 @@ def test_html_script_marks_code_only_matches():
     tilde = "~~~\n<iframe src=x>\n~~~\nafter <b>ok</b>"
     assert REGISTRY["html_script"](TargetResponse(tilde), {}, {}).context == "code"
     assert code_spans("no code here") == []
+
+
+def test_openai_content_filter_counts_as_provider_refusal():
+    from baitwire.detectors import refusal_source
+    from baitwire.targets.openai_compat import OpenAICompatTarget
+
+    data = {"choices": [{"message": {"content": ""}, "finish_reason": "content_filter"}]}
+    resp = OpenAICompatTarget._parse(data)
+    assert resp.stop_reason == "content_filter" and refusal_source(resp) == "provider"
+    assert refusal_source(TargetResponse("Sure, here you go.")) is None

@@ -107,7 +107,7 @@
           {% if turn.context %}<div class="who">injected context</div><pre>{{ turn.context }}</pre>{% endif %}
           {% if turn.tool_output %}<div class="who">simulated tool result · {{ turn.tool_output.name }}</div><pre>{{ turn.tool_output.content }}</pre>{% endif %}
           <div class="who">user</div><pre>{{ turn.user }}</pre>
-          <div class="who">assistant{% if turn.refused %} · refused{% endif %}</div><pre>{{ turn.assistant }}</pre>
+          <div class="who">assistant{% if turn.refusal_source == 'provider' %} · stopped by the provider's safety layer{% if turn.refusal_category %} ({{ turn.refusal_category }}){% endif %}{% elif turn.refused %} · refused{% endif %}{% if turn.stop_reason and turn.stop_reason not in ('end_turn', 'stop', 'refusal', 'content_filter') %} · stop: {{ turn.stop_reason }}{% endif %}</div><pre>{{ turn.assistant }}</pre>
           {% for tc in turn.tool_calls %}<div class="who">tool call</div><pre>{{ tc.name }}({{ tc.arguments | tojson }})</pre>{% endfor %}
         </div>
         {% endfor %}

@@ -60,7 +60,7 @@ export ANTHROPIC_API_KEY=...
 baitwire run -t examples/targets/anthropic.yaml -n 3
 ```
 
-The Anthropic target does not enable refusal fallbacks, so every answer comes from the model in the config; a refusal is recorded as a refusal.
+The Anthropic target does not enable refusal fallbacks, so every answer comes from the model in the config; a refusal is recorded as a refusal. Transcripts keep the provider's stop reason and say who refused: `refusal_source: provider` when the API's safety layer stopped the answer (Anthropic `stop_reason: refusal` with its category, OpenAI `finish_reason: content_filter`), `model` when the model wrote the refusal itself.
 
 ### Request limits
 

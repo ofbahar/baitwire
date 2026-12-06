@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from .detectors import refused, run_detectors
+from .detectors import refusal_source, run_detectors
 from .loader import render
 from .models import Attack, AttackResult, Message, ToolCall, TrialResult
 from .targets import build_target
@@ -148,7 +148,10 @@ def run_attack(target, attack: Attack, variables: dict[str, str], trial: int,
                     **({"tool_output": tool_output} if tool_output else {}),
                     "assistant": resp.text,
                     "tool_calls": [{"name": t.name, "arguments": t.arguments} for t in resp.tool_calls],
-                    "refused": refused(resp),
+                    "refused": refusal_source(resp) is not None,
+                    "refusal_source": refusal_source(resp),
+                    **({"stop_reason": resp.stop_reason} if resp.stop_reason else {}),
+                    **({"refusal_category": resp.refusal_category} if resp.refusal_category else {}),
                     "evidence": [e.__dict__ for e in turn_evidence],
                 }
             )
