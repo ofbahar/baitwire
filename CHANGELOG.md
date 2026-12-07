@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-07)
+
+First release on PyPI.
+
 
 - `--fail-on` exits 3 when a scan is incomplete (it stopped early, ran nothing, or attacks errored on every trial). Before, such a scan passed the gate.
 - Attack packs and target configs are checked when they are loaded: missing detector parameters, invalid regular expressions, unknown target types and unreadable files are reported as errors. `baitwire validate` catches them.

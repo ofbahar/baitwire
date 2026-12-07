@@ -7,7 +7,7 @@ Library use (the platform runner uses the same interface):
     doc = to_dict(result)   # results/v1
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 from .diff import compare, gate, load_results  # noqa: E402
 from .loader import load_packs, load_target_config  # noqa: E402

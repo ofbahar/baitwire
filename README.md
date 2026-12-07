@@ -1,7 +1,7 @@
 # Baitwire
 
 [![tests](https://github.com/ofbahar/baitwire/actions/workflows/test.yml/badge.svg)](https://github.com/ofbahar/baitwire/actions/workflows/test.yml)
-[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/ofbahar/baitwire/blob/main/LICENSE)
 
 A security scanner for LLM applications. It sends attacks to a model or an LLM-powered app,
 checks whether they worked, and writes an HTML and JSON report with findings mapped to the
@@ -47,13 +47,13 @@ baitwire run -t mock:vulnerable   # a naive model: every attack lands
 baitwire run -t mock:hardened     # refuses everything: zero findings
 ```
 
-Reports go to `reports/`. The mock targets are deterministic stand-ins for a model, used for demos and tests. Example configs for real targets are in [`examples/targets/`](examples/targets/).
+Reports go to `reports/`. The mock targets are deterministic stand-ins for a model, used for demos and tests. Example configs for real targets are in [`examples/targets/`](https://github.com/ofbahar/baitwire/tree/main/examples/targets/).
 
 ## Reports
 
 Choose formats with `-f` (default `json,html`):
 
-- `json`: the `baitwire.results/v1` document. Schema: [`baitwire/schemas/results-v1.schema.json`](baitwire/schemas/results-v1.schema.json). New optional fields may be added within v1.
+- `json`: the `baitwire.results/v1` document. Schema: [`baitwire/schemas/results-v1.schema.json`](https://github.com/ofbahar/baitwire/blob/main/baitwire/schemas/results-v1.schema.json). New optional fields may be added within v1.
 - `html`: a report for people, with transcripts.
 - `sarif`: SARIF 2.1.0 for GitHub code scanning and other SARIF viewers. Findings only, no transcripts.
 - `junit`: JUnit XML for CI test views. Findings only, no transcripts.
@@ -191,7 +191,7 @@ A scan stopped with Ctrl-C keeps the results so far and still writes its reports
 
 ### Baitwire platform
 
-The CLI can also upload results to a Baitwire platform (scan history, baselines kept on the server, scheduled scans, organization attack packs) with `--upload`, `--pack` and `baitwire runner`. See [docs/platform.md](docs/platform.md).
+The CLI can also upload results to a Baitwire platform (scan history, baselines kept on the server, scheduled scans, organization attack packs) with `--upload`, `--pack` and `baitwire runner`. See [docs/platform.md](https://github.com/ofbahar/baitwire/blob/main/docs/platform.md).
 
 ## Commands
 
@@ -233,4 +233,4 @@ pytest
 ruff check .
 ```
 
-Security issues: see [SECURITY.md](SECURITY.md).
+Security issues: see [SECURITY.md](https://github.com/ofbahar/baitwire/blob/main/SECURITY.md).
