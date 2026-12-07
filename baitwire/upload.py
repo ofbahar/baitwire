@@ -21,15 +21,14 @@ import json
 import os
 import time
 from typing import Any
-from urllib.parse import urlsplit
 
 import httpx
 
 from . import __version__
+from .net import platform_url
 
 TOKEN_ENV = "BAITWIRE_TOKEN"  # noqa: S105 (variable name)
 TOKEN_PREFIX = "bw_ci_"
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 ATTEMPTS = 3
 
 
@@ -51,12 +50,7 @@ class PlatformUnavailable(UploadError):
 
 def check_config(url: str, target_config: dict[str, Any]) -> tuple[str, str]:
     """Run before the scan starts, so a misconfigured job fails in seconds, not after the scan."""
-    parts = urlsplit(url)
-    if parts.scheme not in ("https", "http") or not parts.hostname:
-        raise UploadConfigError(f"--upload needs a URL like https://baitwire.example.com, got {url!r}")
-    if parts.scheme == "http" and parts.hostname not in LOCAL_HOSTS:
-        raise UploadConfigError("--upload over plain http is only allowed for localhost; the token would "
-                                "travel unencrypted")
+    url = platform_url(url, "--upload", UploadConfigError)
     token = os.environ.get(TOKEN_ENV, "").strip()
     if not token:
         raise UploadConfigError(f"--upload needs a CI token in the {TOKEN_ENV} environment variable")
@@ -94,8 +88,12 @@ def upload(doc: dict[str, Any], base_url: str, token: str, *, transport: httpx.B
                 last = f"{type(exc).__name__}: {exc}"
                 continue
             if r.status_code in (200, 201):
-                answer = r.json()
-                if not isinstance(answer.get("comparison"), dict) or "items" not in answer["comparison"]:
+                try:
+                    answer = r.json()
+                except ValueError:
+                    raise PlatformUnavailable("the platform's answer is not JSON; is the URL right?") from None
+                if not isinstance(answer, dict) or not isinstance(answer.get("comparison"), dict) \
+                        or "items" not in answer["comparison"] or "counts" not in answer["comparison"]:
                     raise PlatformUnavailable("the platform answered without a comparison; is the URL right?")
                 return answer
             if r.status_code == 429 or r.status_code >= 500:

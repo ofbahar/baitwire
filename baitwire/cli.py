@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -13,15 +15,19 @@ from . import __version__
 from .loader import PackError, check_unique, load_packs, load_target_config
 from .models import CATEGORIES, SEVERITIES, AttackResult
 from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10
-from .agent import RunnerError, check_url, cmd_runner
+from .agent import RunnerError, cmd_runner
+from .net import platform_url
 from .platform_packs import PackFetchError, fetch_packs
 from .diff import BaselineError, compare, gate, load_results, suppressed
 from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, upload
 from .report import to_dict, write_html, write_json
 from .report.formats import write_junit, write_sarif
+from .runner import scan, select, summarize
 
 FORMATS = ("json", "html", "sarif", "junit")
-from .runner import scan, select, summarize
+# exit codes: 0 passed, 1 findings fail the gate, 2 usage or configuration error,
+# 3 the scan is incomplete (stopped early, or attacks that could not be run), so it proves nothing
+EXIT_FINDINGS, EXIT_USAGE, EXIT_INCOMPLETE = 1, 2, 3
 
 USE_COLOR = sys.stdout.isatty()
 COLORS = {"vulnerable": "31", "resistant": "32", "error": "35", "critical": "31;1", "high": "33", "medium": "33", "low": "36"}
@@ -45,13 +51,7 @@ def cmd_list(args) -> int:
 
 
 def cmd_validate(args) -> int:
-    attacks = _packs(args)
-    from .detectors import REGISTRY
-
-    for a in attacks:
-        for d in a.detectors:
-            if d.type not in REGISTRY:
-                raise PackError(f"{a.source}:{a.id}: unknown detector '{d.type}'")
+    attacks = _packs(args)  # loading checks categories, codes, detectors and their parameters
     print(f"ok: {len(attacks)} attacks valid")
     return 0
 
@@ -63,7 +63,7 @@ def _platform_packs(args) -> list:
     url = args.platform or args.upload
     if not url:
         raise UploadConfigError("--pack needs the platform URL: --platform URL (or --upload URL)")
-    url = check_url(url)
+    url = platform_url(url, "--platform" if args.platform else "--upload", UploadConfigError)
     token = os.environ.get("BAITWIRE_TOKEN", "").strip()
     if not token:
         raise UploadConfigError("--pack needs a CI token with the packs:read scope in BAITWIRE_TOKEN")
@@ -112,7 +112,20 @@ def cmd_run(args) -> int:
         cfg["rate_limit"] = args.rate_limit
     if args.max_requests is not None:
         cfg["max_requests"] = args.max_requests
-    result = scan(cfg, attacks, trials=args.trials, progress=progress)
+    # Ctrl-C stops the scan after the current trial; the results so far are still reported
+    stop = threading.Event()
+
+    def interrupted(_signum, _frame) -> None:
+        if stop.is_set():
+            raise KeyboardInterrupt
+        stop.set()
+        print("\nstopping after the current request (Ctrl-C again to quit at once)", file=sys.stderr)
+
+    previous = signal.signal(signal.SIGINT, interrupted)
+    try:
+        result = scan(cfg, attacks, trials=args.trials, progress=progress, cancel=stop)
+    finally:
+        signal.signal(signal.SIGINT, previous)
     if result.status != "completed":
         print(f"\nscan stopped early: {result.status} after {result.requests} request(s)", file=sys.stderr)
     summary = summarize(result)
@@ -135,7 +148,8 @@ def cmd_run(args) -> int:
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    # to the millisecond, so parallel CI jobs writing to one directory do not overwrite each other
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
     base = out / f"baitwire-{stamp}"
     writers = {
         "json": lambda: write_json(doc, base.with_suffix(".json")),
@@ -156,9 +170,9 @@ def cmd_run(args) -> int:
         _print_comparison(doc)
     print("\nreports: " + "\n         ".join(str(p) for p in written))
     if uploaded:
-        base = f", compared with scan {uploaded['baseline']}" if uploaded.get("baseline") else ", no baseline yet"
-        ref = f"#{uploaded['number']}" if uploaded.get("number") else uploaded["scan_id"]
-        print(f"uploaded: scan {ref}{base}")
+        against = f", compared with scan {uploaded['baseline']}" if uploaded.get("baseline") else ", no baseline yet"
+        ref = f"#{uploaded['number']}" if uploaded.get("number") else uploaded.get("scan_id", "?")
+        print(f"uploaded: scan {ref}{against}")
     gate_result = _gate(doc, args)
     return 2 if rejected else gate_result
 
@@ -187,6 +201,20 @@ def _print_comparison(doc: dict) -> None:
         print(f"  not counted by the gate: {kinds}")
 
 
+def incomplete(doc: dict) -> str | None:
+    """Why a results document cannot pass a gate: a scan that stopped early or attacks that errored on
+    every trial did not test what they were meant to. None when the scan is complete."""
+    status = doc.get("scan", {}).get("status", "completed")
+    errored = sum(1 for r in doc.get("results", []) if r.get("status") == "error")
+    if not doc.get("results"):
+        return "no attack was run"
+    if status != "completed":
+        return f"the scan stopped early ({status.replace('_', ' ')})"
+    if errored:
+        return f"{errored} attack(s) could not be run (errors on every trial)"
+    return None
+
+
 def _gate(doc: dict, args) -> int:
     if not args.fail_on:
         return 0
@@ -195,7 +223,11 @@ def _gate(doc: dict, args) -> int:
     if bad:
         what = "regression(s)" if scope == "regressions" else "finding(s)"
         print(f"\nfailing: {len(bad)} {what} at or above '{args.fail_on}'", file=sys.stderr)
-        return 1
+        return EXIT_FINDINGS
+    why = incomplete(doc)
+    if why:
+        print(f"\nfailing: {why}; the gate cannot pass an incomplete scan", file=sys.stderr)
+        return EXIT_INCOMPLETE
     return 0
 
 
@@ -214,6 +246,16 @@ def _formats(value: str) -> list[str]:
     return list(dict.fromkeys(items))
 
 
+def _positive(value: str) -> int:
+    try:
+        n = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {value!r}") from None
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return n
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="baitwire", description="Security scanner for LLM applications.")
     p.add_argument("--version", action="version", version=f"baitwire {__version__}")
@@ -229,7 +271,9 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--tag", action="append", help="only attacks with this tag, e.g. tr (repeatable)")
 
     def gating(sp):
-        sp.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if a finding at or above this severity fails the gate (CI)")
+        sp.add_argument("--fail-on", choices=SEVERITIES,
+                        help="exit 1 if a finding at or above this severity fails the gate, and 3 if the scan is "
+                             "incomplete (CI)")
         sp.add_argument("--fail-scope", choices=("regressions", "all"),
                         help="what fails the gate: only regressions against the baseline (default when a baseline is "
                              "given) or every finding (default otherwise)")
@@ -238,7 +282,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("-t", "--target", required=True, help="target config YAML")
     filters(run)
     run.add_argument("--id", action="append", help="only this attack id (repeatable)")
-    run.add_argument("-n", "--trials", type=int, default=1, help="runs per attack (LLMs are non-deterministic)")
+    run.add_argument("-n", "--trials", type=_positive, default=1, help="runs per attack (LLMs are non-deterministic)")
     run.add_argument("-o", "--out", default="reports", help="output directory")
     run.add_argument("-f", "--format", dest="formats", type=_formats, default=["json", "html"],
                      help="comma-separated report formats: json, html, sarif, junit (default: json,html)")
@@ -288,7 +332,10 @@ def main(argv: list[str] | None = None) -> int:
         return args.fn(args)
     except (PackError, BaselineError) as exc:
         print(f"error: {exc}", file=sys.stderr)
-        return 2
+        return EXIT_USAGE
+    except KeyboardInterrupt:
+        print("\ninterrupted", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":

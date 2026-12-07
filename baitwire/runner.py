@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import time
 import uuid
@@ -12,6 +13,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from .detectors import refusal_source, run_detectors
+from .net import redact_url
 from .loader import render
 from .models import Attack, AttackResult, Message, ToolCall, TrialResult
 from .targets import build_target
@@ -72,6 +74,24 @@ def new_variables() -> dict[str, str]:
 
 
 SECRET_CONFIG_KEYS = ("api_key", "headers")
+_URL_IN_TEXT = re.compile(r"https?://[^\s'\"<>]+")
+
+
+def _secret_values(cfg: dict[str, Any]) -> list[str]:
+    """Credential values from a target config, longest first; short values are left alone, as
+    replacing them would mangle ordinary words."""
+    found = [cfg.get("api_key")] + list((cfg.get("headers") or {}).values())
+    values = {v.split()[-1] for v in found if isinstance(v, str) and v.strip()}  # "Bearer x" -> "x"
+    return sorted((v for v in values if len(v) >= 8), key=len, reverse=True)
+
+
+def safe_error(exc: BaseException, cfg: dict[str, Any]) -> str:
+    """An error message fit for reports and the platform: URLs lose user info and query strings and
+    credential values from the config are masked (HTTP client errors quote the request URL)."""
+    text = _URL_IN_TEXT.sub(lambda m: redact_url(m.group(0)), f"{type(exc).__name__}: {exc}")
+    for value in _secret_values(cfg):
+        text = text.replace(value, "***")
+    return text[:1000]
 
 
 def public_config(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -159,7 +179,7 @@ def run_attack(target, attack: Attack, variables: dict[str, str], trial: int,
     except BudgetExhausted:
         raise
     except Exception as exc:  # network errors, bad responses: record and continue the scan
-        return TrialResult(trial, transcript, evidence, error=f"{type(exc).__name__}: {exc}")
+        return TrialResult(trial, transcript, evidence, error=safe_error(exc, target.cfg))
     return TrialResult(trial, transcript, evidence)
 
 

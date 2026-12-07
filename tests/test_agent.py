@@ -108,7 +108,7 @@ def test_runs_a_job_and_sends_results(tmp_path):
 def test_cancel_from_the_platform_sends_partial_results(tmp_path):
     fake = FakePlatform(cancel_after=1)
     platform = agent.Platform(URL, "bw_rn_first", httpx.MockTransport(fake))
-    slow = {**MOCK, "rate_limit": 20}  # 49 attacks at 20 req/s: long enough to be cancelled midway
+    slow = {**MOCK, "rate_limit": 5}  # 49 attacks at 5 req/s take ~10 s; the cancel comes at the first heartbeat
     state = run_job(platform, {**job(), "config": slow}, lambda _: None, heartbeat_every=0.2)
     assert state == "cancelled" and fake.results[0]["scan"]["status"] == "cancelled"
     assert 0 < len(fake.results[0]["results"]) < 49

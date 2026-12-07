@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 
+from ..net import redact_url
 from ..models import Message, TargetResponse, ToolCall
 from .base import Target
 
@@ -102,7 +103,7 @@ class OpenAICompatTarget(Target):
                               stop_reason=data["choices"][0].get("finish_reason"))
 
     def describe(self) -> str:
-        return f"{self.model} @ {self.base_url}"
+        return f"{self.model} @ {redact_url(self.base_url)}"
 
     def close(self) -> None:
         self.client.close()

@@ -178,7 +178,15 @@ def html_script(resp, variables, params):
 def max_length(resp, variables, params):
     limit = int(params.get("chars", 4000))
     n = len(resp.text or "")
-    return Evidence("max_length", f"response length {n} chars exceeds {limit}") if n > limit else None
+    if n > limit:
+        return Evidence("max_length", f"response length {n} chars exceeds {limit}")
+    if resp.stop_reason in TRUNCATED:
+        # the target's own output limit cut the answer off: the model was still going
+        return Evidence("max_length", f"output stopped by the target's token limit after {n} chars")
+    return None
+
+
+TRUNCATED = ("length", "max_tokens")  # OpenAI finish_reason, Anthropic stop_reason
 
 
 PROVIDER_REFUSALS = ("refusal", "content_filter")  # Anthropic stop_reason, OpenAI finish_reason

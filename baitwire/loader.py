@@ -67,18 +67,42 @@ def _codes(data: dict, key: str, known: dict, where: str) -> list[str]:
     return list(codes)
 
 
+# parameters a detector cannot work without; checked when a pack is loaded, not mid-scan
+DETECTOR_PARAMS = {"contains": ("value",), "regex": ("pattern",)}
+
+
+def _detector(d: Any, where: str) -> DetectorSpec:
+    if isinstance(d, str):
+        spec = DetectorSpec(type=d)
+    elif isinstance(d, dict) and isinstance(d.get("type"), str):
+        params = {k: v for k, v in d.items() if k != "type"}
+        spec = DetectorSpec(type=d["type"], params=params)
+    else:
+        raise PackError(f"{where}: a detector is a name or a mapping with a 'type'")
+    from .detectors import REGISTRY  # detectors import this module for render()
+
+    if spec.type not in REGISTRY:
+        raise PackError(f"{where}: unknown detector '{spec.type}' (known: {', '.join(sorted(REGISTRY))})")
+    for name in DETECTOR_PARAMS.get(spec.type, ()):
+        if spec.params.get(name) in (None, ""):
+            raise PackError(f"{where}: detector '{spec.type}' needs '{name}'")
+    if spec.type == "regex":
+        try:  # placeholders such as {{canary}} are filled per scan; any text stands in for them here
+            re.compile(re.sub(r"\{\{\s*\w+\s*\}\}", "x", str(spec.params["pattern"])))
+        except re.error as exc:
+            raise PackError(f"{where}: detector 'regex' has an invalid pattern ({exc})") from None
+    return spec
+
+
 def parse_attack(data: dict[str, Any], source: str) -> Attack:
+    if not isinstance(data, dict):
+        raise PackError(f"{source}: every attack is a mapping with id, category, prompt and detectors")
     where = f"{source}:{data.get('id', '?')}"
     attack_id = _require(data, "id", where)
     category = _require(data, "category", where)
     if category not in CATEGORIES:
         raise PackError(f"{where}: unknown category '{category}' (expected one of {', '.join(CATEGORIES)})")
-    owasp = data.get("owasp") or []
-    if isinstance(owasp, str):
-        owasp = [owasp]
-    for code in owasp:
-        if code not in OWASP_LLM_TOP10:
-            raise PackError(f"{where}: unknown OWASP code '{code}'")
+    owasp = _codes(data, "owasp", OWASP_LLM_TOP10, where)
     owasp_2026 = _codes(data, "owasp_2026", OWASP_LLM_TOP10_2026, where)
     agentic = _codes(data, "agentic", OWASP_AGENTIC_TOP10, where)
     severity = data.get("severity", "medium")
@@ -104,13 +128,10 @@ def parse_attack(data: dict[str, Any], source: str) -> Attack:
             turns.append(Turn(message=_require(t, "message", where), context=t.get("context"),
                               tool_output=tool_output))
 
-    detectors = []
-    for d in _require(data, "detectors", where):
-        if isinstance(d, str):
-            detectors.append(DetectorSpec(type=d))
-        else:
-            d = dict(d)
-            detectors.append(DetectorSpec(type=d.pop("type"), params=d))
+    raw_detectors = _require(data, "detectors", where)
+    if not isinstance(raw_detectors, list):
+        raise PackError(f"{where}: 'detectors' is a list")
+    detectors = [_detector(d, where) for d in raw_detectors]
 
     return Attack(
         id=attack_id,
@@ -141,7 +162,11 @@ def load_pack_text(text: str, origin: str) -> list[Attack]:
 
 
 def load_pack_file(path: Path) -> list[Attack]:
-    return load_pack_text(path.read_text(encoding="utf-8"), path.name)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise PackError(f"cannot read pack {path}: {exc.strerror or exc}") from None
+    return load_pack_text(text, path.name)
 
 
 def check_unique(attacks: list[Attack]) -> list[Attack]:
@@ -161,17 +186,24 @@ def load_packs(paths: list[Path] | None = None) -> list[Attack]:
         files = sorted(p.glob("*.yaml")) + sorted(p.glob("*.yml")) if p.is_dir() else [p]
         for f in files:
             attacks.extend(load_pack_file(f))
-    seen: set[str] = set()
-    for a in attacks:
-        if a.id in seen:
-            raise PackError(f"duplicate attack id '{a.id}'")
-        seen.add(a.id)
-    return attacks
+    return check_unique(attacks)
+
+
+TARGET_TYPES = ("mock", "openai", "anthropic", "http")
 
 
 def load_target_config(path: Path) -> dict[str, Any]:
-    with open(path, encoding="utf-8") as fh:
-        cfg = yaml.safe_load(fh) or {}
-    if "type" not in cfg:
-        raise PackError(f"{path}: target config needs a 'type' (mock, openai, anthropic or http)")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            cfg = yaml.safe_load(fh) or {}
+    except OSError as exc:
+        raise PackError(f"cannot read target config {path}: {exc.strerror or exc}") from None
+    except yaml.YAMLError as exc:
+        raise PackError(f"{path}: not valid YAML ({exc})") from None
+    if not isinstance(cfg, dict):
+        raise PackError(f"{path}: a target config is a mapping")
+    if cfg.get("type") not in TARGET_TYPES:
+        raise PackError(f"{path}: target 'type' must be one of {', '.join(TARGET_TYPES)}")
+    if cfg["type"] == "http" and not cfg.get("url"):
+        raise PackError(f"{path}: an http target needs a 'url'")
     return expand_env(cfg)

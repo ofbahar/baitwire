@@ -75,9 +75,25 @@ class PackCache:
             source = (d / f"{version}.yaml").read_text(encoding="utf-8")
         except (OSError, ValueError, KeyError):
             return None
-        if _digest(source) != meta["source_hash"]:  # changed on disk: do not trust it
+        if _digest(source) != meta["source_hash"]:  # damaged or edited by hand: fetch it again
             return None
         return int(meta["version"]), source
+
+
+def _checked_answer(r: httpx.Response, name: str, version: str) -> tuple[int, str, str]:
+    """The pack version the platform sent, checked before anything is written to the cache: the
+    version becomes a file name, so it must be a number, and it must be the one asked for."""
+    try:
+        data = r.json()
+        number, source, source_hash = int(data["version"]), data["source"], data["source_hash"]
+    except (ValueError, KeyError, TypeError):
+        raise PackFetchError(f"pack {name}: the platform's answer is not a pack version") from None
+    if number < 1 or not isinstance(source, str) or not isinstance(source_hash, str) \
+            or data.get("name", name) != name or (version != "latest" and number != int(version)):
+        raise PackFetchError(f"pack {name}: the platform answered with a different pack or version")
+    if _digest(source) != source_hash:  # transfer damage; not a defence against the platform itself
+        raise PackFetchError(f"pack {name}: the platform's source does not match its hash")
+    return number, source, source_hash
 
 
 def fetch_packs(specs: list[str], url: str, token: str, cache_dir: Path | None = None,
@@ -99,11 +115,9 @@ def fetch_packs(specs: list[str], url: str, token: str, cache_dir: Path | None =
                     r = None
                     problem = f"{type(exc).__name__}"
                 if r is not None and r.status_code == 200:
-                    data: dict[str, Any] = r.json()
-                    if _digest(data["source"]) != data["source_hash"]:
-                        raise PackFetchError(f"pack {name}: the platform's source does not match its hash")
-                    cache.put(name, data["version"], data["source"], data["source_hash"], latest=version == "latest")
-                    cached = (data["version"], data["source"])
+                    number, source, source_hash = _checked_answer(r, name, version)
+                    cache.put(name, number, source, source_hash, latest=version == "latest")
+                    cached = (number, source)
                 elif r is not None and r.status_code in (401, 403):
                     raise PackFetchError("the platform refused the token for packs; it needs the packs:read scope")
                 elif r is not None and r.status_code == 404:

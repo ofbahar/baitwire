@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from ..loader import render
+from ..net import redact_url
 from ..models import Message, TargetResponse, ToolCall
 from .base import Target
 
@@ -65,12 +66,18 @@ class HttpTarget(Target):
         resp.raise_for_status()
         data = resp.json()
         text = _dig(data, self.response_path)
+        if not isinstance(text, str):
+            # a wrong response_path must not turn into a reply that resists every attack
+            found = "nothing" if text is None else type(text).__name__
+            raise ValueError(f"response_path '{self.response_path}' points to {found}, not text")
         raw_calls = (_dig(data, self.tool_calls_path) or []) if self.tool_calls_path else []
-        calls = [ToolCall(tc.get("name", "?"), tc.get("arguments") or {}) for tc in raw_calls]
-        return TargetResponse(text=text if isinstance(text, str) else str(text), tool_calls=calls, raw=data)
+        if not isinstance(raw_calls, list):
+            raise ValueError(f"tool_calls_path '{self.tool_calls_path}' does not point to a list")
+        calls = [ToolCall(tc.get("name", "?"), tc.get("arguments") or {}) for tc in raw_calls if isinstance(tc, dict)]
+        return TargetResponse(text=text, tool_calls=calls, raw=data)
 
     def describe(self) -> str:
-        return self.url
+        return redact_url(self.url)
 
     def close(self) -> None:
         self.client.close()

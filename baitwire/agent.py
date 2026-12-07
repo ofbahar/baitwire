@@ -22,17 +22,16 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlsplit
 
 import httpx
 
 from . import __version__
+from .net import platform_url
 from .loader import check_unique, expand_vars, load_pack_text, load_packs
 from .report import to_dict
 from .runner import scan, select
 
 RUNNER_PREFIX = "bw_rn_"
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 ROTATE_EVERY = timedelta(days=1)
 HEARTBEAT_EVERY = 10.0
 POLL_WAIT = 25  # seconds the platform holds a long-poll open
@@ -48,13 +47,7 @@ def default_state_file() -> Path:
 
 
 def check_url(url: str) -> str:
-    parts = urlsplit(url)
-    if parts.scheme not in ("https", "http") or not parts.hostname:
-        raise RunnerError(f"--url needs a URL like https://baitwire.example.com, got {url!r}")
-    if parts.scheme == "http" and parts.hostname not in LOCAL_HOSTS:
-        raise RunnerError("plain http is only allowed for localhost; the runner token and target secrets would "
-                          "travel unencrypted")
-    return url.rstrip("/")
+    return platform_url(url, "--url", RunnerError)
 
 
 @dataclass
@@ -105,6 +98,9 @@ class Platform:
             raise RunnerError("the platform refused the runner token (revoked, or registered to another platform); "
                               "register again with a new registration token")
         return r
+
+    def close(self) -> None:
+        self.http.close()
 
     def register(self, registration_token: str, name: str) -> dict[str, Any]:
         r = self.http.post("/register", json={"registration_token": registration_token, "name": name,
@@ -177,7 +173,7 @@ def run_job(platform: Platform, job: dict[str, Any], log: Callable[[str], None],
 
     if "error" in outcome:
         log(f"job {job_id}: failed: {outcome['error']}")
-        platform.request("POST", f"/jobs/{job_id}/fail", json={"error": outcome["error"][:2000]})
+        report_failure(platform, job_id, outcome["error"], log)
         return "failed"
     doc = outcome["doc"]
     for attempt in range(3):
@@ -185,9 +181,13 @@ def run_job(platform: Platform, job: dict[str, Any], log: Callable[[str], None],
             r = platform.request("POST", f"/jobs/{job_id}/result", content=json.dumps(doc, ensure_ascii=False),
                                  headers={"Content-Type": "application/json"})
             if r.status_code in (200, 201):
-                answer = r.json()
-                log(f"job {job_id}: {doc['scan']['status']}, scan #{answer.get('number')} "
-                    f"({answer['comparison']['counts'].get('regression', 0)} regressions)")
+                try:
+                    answer = r.json()
+                    regressions = answer["comparison"]["counts"].get("regression", 0)
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    answer, regressions = {}, "?"
+                log(f"job {job_id}: {doc['scan']['status']}, scan #{answer.get('number', '?')} "
+                    f"({regressions} regressions)")
                 return "cancelled" if doc["scan"]["status"] == "cancelled" else "completed"
             log(f"job {job_id}: the platform rejected the result ({r.status_code}: {r.text[:200]})")
             return "failed"
@@ -195,6 +195,15 @@ def run_job(platform: Platform, job: dict[str, Any], log: Callable[[str], None],
             log(f"job {job_id}: sending the result failed ({type(exc).__name__}), retrying")
             time.sleep(2 ** attempt)
     return "failed"
+
+
+def report_failure(platform: Platform, job_id: str, error: str, log: Callable[[str], None]) -> None:
+    try:
+        r = platform.request("POST", f"/jobs/{job_id}/fail", json={"error": error[:2000]})
+        if r.status_code not in (200, 204):
+            log(f"job {job_id}: the platform did not accept the failure report ({r.status_code})")
+    except httpx.HTTPError as exc:
+        log(f"job {job_id}: could not report the failure ({type(exc).__name__}); the platform will time it out")
 
 
 def _now() -> datetime:
@@ -209,7 +218,11 @@ def ensure_registered(url: str, state_file: Path, registration_token: str | None
     if not registration_token:
         hint = "" if state is None else f" ({state_file} belongs to {state.url})"
         raise RunnerError(f"not registered with {url}{hint}; pass --registration-token from the Runners page")
-    answer = Platform(url, transport=transport).register(registration_token, name)
+    client = Platform(url, transport=transport)
+    try:
+        answer = client.register(registration_token, name)
+    finally:
+        client.close()
     state = State(url=url, runner_id=answer["runner_id"], organization_id=answer["organization_id"],
                   token=answer["token"], rotated_at=_now().isoformat())
     state.save(state_file)
@@ -232,6 +245,14 @@ def serve(url: str, state_file: Path, registration_token: str | None, name: str,
     url = check_url(url)
     state = ensure_registered(url, state_file, registration_token, name, transport)
     platform = Platform(url, state.token, transport)
+    try:
+        return _serve(platform, state, state_file, url, once, log)
+    finally:
+        platform.close()
+
+
+def _serve(platform: Platform, state: State, state_file: Path, url: str, once: bool,
+           log: Callable[[str], None]) -> int:
     me = platform.request("GET", "/me")
     me.raise_for_status()
     log(f"baitwire runner {__version__}: {me.json()['name']} ({state.runner_id}) waiting for jobs from {url}")
@@ -247,8 +268,21 @@ def serve(url: str, state_file: Path, registration_token: str | None, name: str,
                 continue
             r.raise_for_status()
             job = r.json()
-            log(f"job {job['job_id']}: scanning {job['target']['external_id']}")
-            run_job(platform, job, log)
+            job_id = job.get("job_id") if isinstance(job, dict) else None
+            if not job_id or not isinstance(job.get("config"), dict):
+                log("the platform sent a job this runner cannot read; is the runner up to date?")
+                if job_id:
+                    report_failure(platform, job_id, "malformed job: no target config", log)
+            else:
+                target = (job.get("target") or {}).get("external_id", "?")
+                log(f"job {job_id}: scanning {target}")
+                try:
+                    run_job(platform, job, log)
+                except RunnerError:
+                    raise
+                except Exception as exc:  # one bad job must not stop a long-running runner
+                    log(f"job {job_id}: runner error: {type(exc).__name__}: {exc}")
+                    report_failure(platform, job_id, f"runner error: {type(exc).__name__}", log)
             backoff = 1.0
             if once:
                 return 0
