@@ -1,6 +1,7 @@
 # Baitwire
 
 [![tests](https://github.com/ofbahar/baitwire/actions/workflows/test.yml/badge.svg)](https://github.com/ofbahar/baitwire/actions/workflows/test.yml)
+[![PyPI](https://img.shields.io/pypi/v/baitwire)](https://pypi.org/project/baitwire/)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/ofbahar/baitwire/blob/main/LICENSE)
 
 A security scanner for LLM applications. It sends attacks to a model or an LLM-powered app,
