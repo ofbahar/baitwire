@@ -53,6 +53,7 @@ baitwire = ["report/templates/*.html", "packs/*.yaml", "schemas/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # tests import shared helpers from tests/ and the vulnrag demo app
 
 [tool.ruff]
 line-length = 120
