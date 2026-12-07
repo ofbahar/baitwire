@@ -12,17 +12,17 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__
+from .agent import RunnerError, cmd_runner
+from .diff import BaselineError, compare, gate, load_results, suppressed
 from .loader import PackError, check_unique, load_packs, load_target_config
 from .models import CATEGORIES, SEVERITIES, AttackResult
-from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10
-from .agent import RunnerError, cmd_runner
 from .net import platform_url
+from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10
 from .platform_packs import PackFetchError, fetch_packs
-from .diff import BaselineError, compare, gate, load_results, suppressed
-from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, upload
 from .report import to_dict, write_html, write_json
 from .report.formats import write_junit, write_sarif
 from .runner import scan, select, summarize
+from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, upload
 
 FORMATS = ("json", "html", "sarif", "junit")
 # exit codes: 0 passed, 1 findings fail the gate, 2 usage or configuration error,
@@ -30,7 +30,8 @@ FORMATS = ("json", "html", "sarif", "junit")
 EXIT_FINDINGS, EXIT_USAGE, EXIT_INCOMPLETE = 1, 2, 3
 
 USE_COLOR = sys.stdout.isatty()
-COLORS = {"vulnerable": "31", "resistant": "32", "error": "35", "critical": "31;1", "high": "33", "medium": "33", "low": "36"}
+COLORS = {"vulnerable": "31", "resistant": "32", "error": "35",
+          "critical": "31;1", "high": "33", "medium": "33", "low": "36"}
 
 
 def c(text: str, key: str) -> str:
@@ -242,7 +243,8 @@ def _formats(value: str) -> list[str]:
     items = [f.strip() for f in value.split(",") if f.strip()]
     bad = [f for f in items if f not in FORMATS]
     if bad or not items:
-        raise argparse.ArgumentTypeError(f"unknown format(s) {', '.join(bad) or value!r}; choose from {', '.join(FORMATS)}")
+        raise argparse.ArgumentTypeError(
+            f"unknown format(s) {', '.join(bad) or value!r}; choose from {', '.join(FORMATS)}")
     return list(dict.fromkeys(items))
 
 
@@ -279,7 +281,8 @@ def build_parser() -> argparse.ArgumentParser:
                              "given) or every finding (default otherwise)")
 
     run = sub.add_parser("run", help="scan a target")
-    run.add_argument("-t", "--target", required=True, help="target config YAML")
+    run.add_argument("-t", "--target", required=True,
+                     help="target config YAML, or a built-in offline target: mock:vulnerable, mock:hardened")
     filters(run)
     run.add_argument("--id", action="append", help="only this attack id (repeatable)")
     run.add_argument("-n", "--trials", type=_positive, default=1, help="runs per attack (LLMs are non-deterministic)")
@@ -291,7 +294,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--max-requests", type=int, metavar="N",
                      help="stop the scan after N requests (default 500; 0 = no cap)")
     gating(run)
-    run.add_argument("--baseline", help="results JSON of an earlier scan to compare with (missing file = empty baseline)")
+    run.add_argument("--baseline",
+                     help="results JSON of an earlier scan to compare with (missing file = empty baseline)")
     run.add_argument("--pack", action="append", metavar="NAME[@VERSION]",
                      help="an organization pack from the platform (latest by default; repeatable); "
                           "cached locally and used from the cache when the platform is unreachable")
@@ -320,7 +324,8 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--registration-token", help="single-use token from the platform's Runners page, needed once "
                                                   "(or BAITWIRE_REGISTRATION_TOKEN)")
     rn.add_argument("--name", help="name shown on the platform (default: host name)")
-    rn.add_argument("--state-file", help="where the runner keeps its own token (default: ~/.config/baitwire/runner.json)")
+    rn.add_argument("--state-file",
+                    help="where the runner keeps its own token (default: ~/.config/baitwire/runner.json)")
     rn.add_argument("--once", action="store_true", help="wait for one job (or one empty poll), run it and exit")
     rn.set_defaults(fn=cmd_runner)
     return p

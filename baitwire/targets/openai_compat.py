@@ -8,8 +8,8 @@ from typing import Any
 
 import httpx
 
-from ..net import redact_url
 from ..models import Message, TargetResponse, ToolCall
+from ..net import redact_url
 from .base import Target
 
 

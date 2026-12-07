@@ -53,7 +53,8 @@ def to_sarif(doc: dict[str, Any], target_file: str) -> dict[str, Any]:
         })
         if r["status"] != "vulnerable":
             continue
-        text = f"{r['name']}: succeeded in {r['successes']}/{r['trials_run']} trial(s) against {doc['target']['description']}."
+        text = (f"{r['name']}: succeeded in {r['successes']}/{r['trials_run']} trial(s) "
+                f"against {doc['target']['description']}.")
         if changes.get(r["id"]):
             text += f" Change vs baseline: {changes[r['id']]}."
         ev = _evidence(r)

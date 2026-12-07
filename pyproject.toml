@@ -9,6 +9,24 @@ description = "Security scanner for LLM applications: prompt injection, jailbrea
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
+authors = [{ name = "Ömer Faruk Bahar" }]
+keywords = ["llm", "security", "prompt-injection", "jailbreak", "owasp", "red-teaming", "scanner", "ci"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+]
 dependencies = [
     "pyyaml>=6.0",
     "jinja2>=3.1",
@@ -26,14 +44,19 @@ dev = ["pytest>=8", "jsonschema>=4.20", "anthropic>=2,<3"]
 
 [project.scripts]
 baitwire = "baitwire.cli:main"
-vulnrag = "vulnrag.server:main"
 
 [tool.setuptools.packages.find]
-include = ["baitwire*", "vulnrag*"]
+include = ["baitwire*"]  # vulnrag, the deliberately vulnerable demo app, stays in the repository
 
 [tool.setuptools.package-data]
 baitwire = ["report/templates/*.html", "packs/*.yaml", "schemas/*.json"]
-vulnrag = ["docs/*.md", "static/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

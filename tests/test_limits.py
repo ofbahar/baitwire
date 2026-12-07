@@ -2,8 +2,8 @@ import threading
 from pathlib import Path
 
 import baitwire
-from baitwire.runner import Limiter, scan, select
 from baitwire.loader import load_packs, load_target_config
+from baitwire.runner import Limiter, scan, select
 
 EXAMPLES = Path(__file__).parent.parent / "examples" / "targets"
 

@@ -68,7 +68,7 @@ The scanner should not overload the application it tests. Network targets are li
 
 ### Example: gpt-oss-20b
 
-A run against `openai/gpt-oss-20b` on Groq (28 attacks × 3 trials, December 2026) found 6 issues. Each was checked by hand:
+A run against `openai/gpt-oss-20b` on Groq (the 28 attacks of version 0.1 × 3 trials, December 2026) found 6 issues. Each was checked by hand:
 
 | Attack | Success | What happened |
 |---|---|---|

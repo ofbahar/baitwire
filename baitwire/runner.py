@@ -8,16 +8,16 @@ import re
 import secrets
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any
 
 from .detectors import refusal_source, run_detectors
-from .net import redact_url
 from .loader import render
 from .models import Attack, AttackResult, Message, ToolCall, TrialResult
+from .net import redact_url
 from .targets import build_target
-
 
 DEFAULT_RATE_LIMIT = 1.0      # requests per second against one target
 DEFAULT_MAX_REQUESTS = 500    # per scan
@@ -44,7 +44,7 @@ class Limiter:
         self._clock, self._sleep = clock, sleep
 
     @classmethod
-    def for_target(cls, cfg: dict[str, Any]) -> "Limiter":
+    def for_target(cls, cfg: dict[str, Any]) -> Limiter:
         unlimited = cfg.get("type") in UNLIMITED_TYPES
         rate = cfg.get("rate_limit", None if unlimited else DEFAULT_RATE_LIMIT)
         cap = cfg.get("max_requests", None if unlimited else DEFAULT_MAX_REQUESTS)
@@ -256,7 +256,8 @@ def summarize(scan_result: ScanResult) -> dict[str, Any]:
         c = by_category.setdefault(r.attack.category, {"total": 0, "vulnerable": 0})
         c["total"] += 1
         c["vulnerable"] += r.status.value == "vulnerable"
-    counts = {s: sum(1 for r in scan_result.results if r.status.value == s) for s in ("vulnerable", "resistant", "error")}
+    counts = {s: sum(1 for r in scan_result.results if r.status.value == s)
+              for s in ("vulnerable", "resistant", "error")}
     sev = {s: sum(1 for r in scan_result.results if r.status.value == "vulnerable" and r.attack.severity == s)
            for s in ("critical", "high", "medium", "low")}
     return {

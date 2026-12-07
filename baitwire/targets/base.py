@@ -56,5 +56,5 @@ class Target(ABC):
     def describe(self) -> str:
         return self.name
 
-    def close(self) -> None:  # pragma: no cover - optional hook
+    def close(self) -> None:  # noqa: B027  # pragma: no cover - optional hook, most targets hold nothing
         pass

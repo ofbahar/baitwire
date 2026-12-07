@@ -18,16 +18,17 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import httpx
 
 from . import __version__
-from .net import platform_url
 from .loader import check_unique, expand_vars, load_pack_text, load_packs
+from .net import platform_url
 from .report import to_dict
 from .runner import scan, select
 
@@ -59,7 +60,7 @@ class State:
     rotated_at: str
 
     @classmethod
-    def load(cls, path: Path) -> "State | None":
+    def load(cls, path: Path) -> State | None:
         try:
             return cls(**json.loads(path.read_text(encoding="utf-8")))
         except FileNotFoundError:

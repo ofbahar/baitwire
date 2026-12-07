@@ -2,11 +2,12 @@
 #   pip install 'baitwire[anthropic]'
 #   export ANTHROPIC_API_KEY=...        (or sign in with `ant auth login`)
 #   baitwire run -t examples/targets/anthropic.yaml -n 3
-# Every request is billed to your account: 28 attacks x 3 trials is about 90 requests.
+# Every request is billed to your account: the 49 built-in attacks (some take several turns) x 3 trials
+# are about 180 requests. max_requests below stops the scan before it costs more.
 # Refusal fallbacks are deliberately off, so results always describe the model below.
 type: anthropic
-model: claude-opus-5-5
-max_tokens: 16000
+model: claude-sonnet-5-5  # any Claude model ID
+max_tokens: 4096
 # effort: low            # optional: low | medium | high | xhigh | max (model default if unset)
 rate_limit: 1            # requests per second
 max_requests: 300
