@@ -6,10 +6,9 @@ Titles were copied from the official pages on 2026-12-06:
 - Agentic Top 10:  https://genai.owasp.org/top-10-for-agentic-applications-2026/
 
 Packs tag attacks with 2025 codes (`owasp`). The 2026 codes are derived with MAP_2025_TO_2026
-unless an attack sets `owasp_2026` itself. OWASP publishes no official 2025 -> 2026 mapping; this
-one follows the titles. The only judgement call is System Prompt Leakage (LLM07:2025), mapped to
-LLM08:2026 Hidden Context Exposure, whose page defines it as extraction of "hidden, non-user-facing
-system instructions or operational context" and lists system prompt leakage among its examples.
+unless an attack sets `owasp_2026` itself. The map follows the rank migration chart in the 2026
+document ("What's New in the 2026 Top 10", v1.0 of 4 August 2026), where System Prompt Leakage
+(LLM07:2025) becomes LLM08:2026 Hidden Context Exposure.
 """
 
 from __future__ import annotations

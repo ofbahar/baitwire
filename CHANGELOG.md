@@ -1,0 +1,29 @@
+# Changelog
+
+## Unreleased
+
+- `--fail-on` exits 3 when a scan is incomplete (it stopped early, ran nothing, or attacks errored on every trial). Before, such a scan passed the gate.
+- Attack packs and target configs are checked when they are loaded: missing detector parameters, invalid regular expressions, unknown target types and unreadable files are reported as errors. `baitwire validate` catches them.
+- The HTTP target reports an error when `response_path` finds no text, instead of treating the answer as "None".
+- `max_length` counts a reply that the target's own token limit cut off.
+- Ctrl-C stops a scan after the current request and still writes the reports.
+- URLs in reports and error messages are shown without user info and query strings; credential values from the target config are masked.
+- Built-in offline targets: `baitwire run -t mock:vulnerable` and `-t mock:hardened` need no file.
+- `vulnrag` is no longer installed with the package; run it from a clone with `python -m vulnrag`.
+- The runner keeps running when the platform sends a job or an answer it cannot read.
+
+## 0.3.0
+
+- `--pack NAME[@VERSION]` runs organization attack packs from a Baitwire platform, with a local cache for when the platform is unreachable.
+
+## 0.2.0
+
+- `--upload` sends results to a Baitwire platform and gates on its comparison.
+- `baitwire runner` takes scan jobs from a platform.
+- Findings a platform marked as accepted risk or false positive do not fail the gate.
+
+## 0.1.0
+
+- Attack packs for prompt injection, jailbreaks, system prompt leakage, data exfiltration, tool abuse, output handling and resource abuse, including multi-turn, RAG, agent and Turkish packs.
+- OpenAI-compatible, Anthropic, HTTP and offline mock targets.
+- JSON (`results/v1`), HTML, SARIF and JUnit reports; baseline comparison and CI gating.

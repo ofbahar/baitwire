@@ -156,7 +156,7 @@ class AttackResult:
 
     @property
     def unstable(self) -> bool:
-        """Vulnerable, but not in every trial that ran (a "kararsız bulgu")."""
+        """Vulnerable, but not in every trial that ran: an unstable finding."""
         return self.successes > 0 and self.successes < self.ran
 
     @property
