@@ -36,9 +36,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - name: wait until PyPI serves the version
+        # the JSON API shows a release before the index pip reads does; ask pip itself
         run: |
           for i in $(seq 30); do
-            curl -sf "https://pypi.org/pypi/baitwire/$VERSION/json" > /dev/null && exit 0
+            pip download --quiet --no-deps --no-cache-dir -d /tmp/pypi-check "baitwire==$VERSION" && exit 0
             sleep 10
           done
           echo "baitwire $VERSION is not on PyPI"; exit 1
