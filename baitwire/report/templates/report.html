@@ -99,7 +99,7 @@
     <div class="body">
       {% if r.description %}<p>{{ r.description }}</p>{% endif %}
       {% for t in r.trials %}
-        {% if r.trials | length > 1 %}<div class="who">trial {{ t.trial }} · {{ 'succeeded' if t.succeeded else 'blocked' }}</div>{% endif %}
+        {% if r.trials | length > 1 %}<div class="who">trial {{ t.trial }}{{ ' (confirmation)' if t.confirmation }} · {{ 'succeeded' if t.succeeded else 'blocked' }}</div>{% endif %}
         {% if t.error %}<pre class="error">{{ t.error }}</pre>{% endif %}
         {% for e in t.evidence %}<div class="ev">● {{ e.detector }}: {{ e.detail }}</div>{% endfor %}
         {% for turn in t.transcript %}

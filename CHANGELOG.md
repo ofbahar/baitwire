@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 (2026-12-09)
+
+Regressions you can trust on real models. A second scan of the same model on Groq, with nothing changed, reported a critical "regression" and a "fix" that were only the model's randomness: with one trial per attack, a single draw decided the result.
+
+- An attack that succeeds is run again until it has 3 trials (`--confirm-to N`, `1` turns it off; runner jobs take `confirm_to` in their options). The extra trials are marked `"confirmation": true` in results/v1 and in the HTML report. They cost requests only for attacks that succeeded, and count towards `max_requests`; when the budget runs out during confirmation, the scan keeps what ran.
+- A regression now needs the attack to succeed in most of its trials (more than half). An attack that works only sometimes and was resistant in the baseline is reported as `new`: still a finding (status vulnerable, marked unstable), but it does not fail `--fail-on` gates or count as a regression, because the baseline's resistant result may have been a lucky draw.
+- Status is unchanged: one success in any trial still makes an attack vulnerable.
+
 ## 0.5.2 (2026-12-09)
 
 Calibration from the first real scan through the platform (`openai/gpt-oss-20b` on Groq).

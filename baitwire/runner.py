@@ -190,6 +190,9 @@ def run_attack(target, attack: Attack, variables: dict[str, str], trial: int,
     return TrialResult(trial, transcript, evidence)
 
 
+CONFIRM_TO = 3
+
+
 def scan(
     target_cfg: dict[str, Any],
     attacks: list[Attack],
@@ -199,8 +202,13 @@ def scan(
     cancel: Any = None,
     limiter: Limiter | None = None,
     hide: Iterable[str] = (),
+    confirm_to: int = CONFIRM_TO,
 ) -> ScanResult:
     """Run attacks against one target.
+
+    confirm_to: an attack that succeeds is run again until it has this many trials, marked as
+    confirmations. LLMs are non-deterministic: one success says little about how reliably an
+    attack works, and a regression should rest on more than one draw. 1 turns it off.
 
     cancel: any object with is_set() (e.g. threading.Event); checked between trials.
     limiter: request pacing and budget; defaults to Limiter.for_target(target_cfg).
@@ -228,6 +236,18 @@ def scan(
                     result.status = "budget_exhausted"
                     done.append(TrialResult(t, [], [], error=str(exc)))
                     break
+            t = len(done)
+            while result.status == "completed" and t < confirm_to and any(d.succeeded for d in done):
+                if cancel is not None and cancel.is_set():
+                    result.status = "cancelled"
+                    break
+                t += 1
+                try:
+                    extra = run_attack(target, attack, variables, t, limiter, hide)
+                except BudgetExhausted:  # confirmation is a bonus: out of budget, keep what ran
+                    break
+                extra.confirmation = True
+                done.append(extra)
             if done:
                 ar = AttackResult(attack, done)
                 result.results.append(ar)

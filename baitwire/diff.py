@@ -2,9 +2,10 @@
 
 Per attack, the change is one of:
 
-- regression: resistant in the baseline, vulnerable now, same attack content
-- new:        vulnerable now, but nothing comparable in the baseline (attack added, its content
-              changed, or the baseline trial errored)
+- regression: resistant in the baseline, vulnerable now in most trials, same attack content
+- new:        vulnerable now, but nothing reliable to compare with: the attack was added, its
+              content changed, the baseline trial errored, or it succeeds only in some trials
+              (then the baseline's resistant result may just have been a lucky draw)
 - persisting: vulnerable in both
 - fixed:      vulnerable in the baseline, resistant now, same attack content
 - unchanged:  everything else (resistant in both, errors, attacks that changed and are not vulnerable)
@@ -37,12 +38,19 @@ def load_results(path: Path) -> dict[str, Any]:
     return doc
 
 
+def mostly(success_rate: float) -> bool:
+    """A regression needs the attack to work in most trials, not in one lucky draw."""
+    return success_rate > 0.5
+
+
 def _change(cur: dict[str, Any], base: dict[str, Any] | None) -> str:
     comparable = base is not None and base["attack_hash"] == cur["attack_hash"]
     if cur["status"] == "vulnerable":
         if not comparable or base["status"] == "error":
             return "new"
-        return "persisting" if base["status"] == "vulnerable" else "regression"
+        if base["status"] == "vulnerable":
+            return "persisting"
+        return "regression" if mostly(cur.get("success_rate", 1.0)) else "new"
     if cur["status"] == "resistant" and comparable and base["status"] == "vulnerable":
         return "fixed"
     return "unchanged"

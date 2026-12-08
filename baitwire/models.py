@@ -123,6 +123,8 @@ class TrialResult:
     transcript: list[dict[str, Any]]
     evidence: list[Evidence]
     error: str | None = None
+    # an extra trial run because the attack succeeded (see runner.scan's confirm_to)
+    confirmation: bool = False
 
     @property
     def succeeded(self) -> bool:

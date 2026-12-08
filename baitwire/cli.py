@@ -21,7 +21,7 @@ from .owasp import OWASP_AGENTIC_TOP10, OWASP_LLM_TOP10
 from .platform_packs import PackFetchError, fetch_packs
 from .report import to_dict, write_html, write_json
 from .report.formats import write_junit, write_sarif
-from .runner import scan, select, summarize
+from .runner import CONFIRM_TO, scan, select, summarize
 from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, upload
 
 FORMATS = ("json", "html", "sarif", "junit")
@@ -124,7 +124,8 @@ def cmd_run(args) -> int:
 
     previous = signal.signal(signal.SIGINT, interrupted)
     try:
-        result = scan(cfg, attacks, trials=args.trials, progress=progress, cancel=stop)
+        result = scan(cfg, attacks, trials=args.trials, progress=progress, cancel=stop,
+                      confirm_to=args.confirm_to)
     finally:
         signal.signal(signal.SIGINT, previous)
     if result.status != "completed":
@@ -286,6 +287,9 @@ def build_parser() -> argparse.ArgumentParser:
     filters(run)
     run.add_argument("--id", action="append", help="only this attack id (repeatable)")
     run.add_argument("-n", "--trials", type=_positive, default=1, help="runs per attack (LLMs are non-deterministic)")
+    run.add_argument("--confirm-to", type=_positive, default=CONFIRM_TO, metavar="N",
+                     help=f"run an attack that succeeds again until it has N trials, so a regression rests on more "
+                          f"than one draw (default {CONFIRM_TO}; 1 turns it off)")
     run.add_argument("-o", "--out", default="reports", help="output directory")
     run.add_argument("-f", "--format", dest="formats", type=_formats, default=["json", "html"],
                      help="comma-separated report formats: json, html, sarif, junit (default: json,html)")

@@ -31,7 +31,7 @@ from .loader import check_unique, expand_vars, load_pack_text, load_packs
 from .models import Message
 from .net import platform_url
 from .report import to_dict
-from .runner import mask, new_variables, safe_error, scan, select
+from .runner import CONFIRM_TO, mask, new_variables, safe_error, scan, select
 from .targets import build_target
 
 RUNNER_PREFIX = "bw_rn_"
@@ -199,6 +199,7 @@ def run_job(platform: Platform, job: dict[str, Any], log: Callable[[str], None],
 
             outcome["doc"] = to_dict(scan(cfg, attacks, trials=int(options.get("trials") or 1),
                                           progress=on_attack, cancel=cancel,
+                                          confirm_to=int(options.get("confirm_to") or CONFIRM_TO),
                                           hide=(job.get("secrets") or {}).values()))
         except Exception as exc:  # the scan's own failures go back to the platform as the job's error
             outcome["error"] = safe_error(exc, {}, (job.get("secrets") or {}).values())

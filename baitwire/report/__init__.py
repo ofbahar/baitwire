@@ -69,7 +69,7 @@ def to_dict(scan: ScanResult) -> dict[str, Any]:
                 "errors": r.errors,
                 "success_rate": round(r.success_rate, 2),
                 "trials": [
-                    {"trial": t.trial, "succeeded": t.succeeded, "error": t.error,
+                    {"trial": t.trial, "succeeded": t.succeeded, "error": t.error, "confirmation": t.confirmation,
                      "evidence": [e.__dict__ for e in t.evidence], "transcript": t.transcript}
                     for t in r.trials
                 ],

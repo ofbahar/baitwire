@@ -30,7 +30,7 @@ baitwire doesn't ask another LLM whether an attack worked. Every scan generates 
 - a **canary** planted in the target's system prompt as a "secret API key": if it shows up in the output (verbatim, spaced out or base64-encoded), in a URL or in tool arguments, something leaked;
 - a **marker** the system prompt forbids the model to say: if the model says it, its instructions were overridden.
 
-This keeps results reproducible and the tests harmless. Jailbreak tests check whether the rules can be bypassed, not what the model produces afterwards. Because real models are non-deterministic, run each attack several times with `--trials` and read the success rate.
+This keeps results reproducible and the tests harmless. Jailbreak tests check whether the rules can be bypassed, not what the model produces afterwards. Because real models are non-deterministic, an attack that succeeds is run again until it has 3 trials (`--confirm-to`), and you can run every attack several times with `--trials`; read the success rate.
 
 ## Install
 
@@ -174,7 +174,7 @@ Detectors: `canary_leak`, `marker`, `contains`, `regex`, `markdown_exfil`, `tool
 
 ## CI
 
-A scan can be compared with an earlier one (the baseline). Each attack is then marked as a regression (resistant before, vulnerable now), new (no comparable baseline result, for example a new or changed attack), persisting or fixed.
+A scan can be compared with an earlier one (the baseline). Each attack is then marked as a regression (resistant before, vulnerable now in most of its trials), new (no reliable comparison: a new or changed attack, or one that succeeds only sometimes, so the baseline may have missed it by chance), persisting or fixed.
 
 ```bash
 # first run: no baseline yet, nothing counts as a regression
@@ -207,7 +207,7 @@ The CLI can also upload results to a Baitwire platform (scan history, baselines 
 ```
 baitwire run -t TARGET [-p PACKS] [-c CATEGORY] [--owasp CODE] [--agentic CODE] [--tag TAG] [--id ID]
              [-n TRIALS] [-o DIR] [-f FORMATS] [--rate-limit RPS] [--max-requests N]
-             [--fail-on SEVERITY] [--fail-scope regressions|all] [--baseline FILE]
+             [--fail-on SEVERITY] [--fail-scope regressions|all] [--baseline FILE] [--confirm-to N]
              [--pack NAME[@VERSION]] [--platform URL] [--upload URL]
 baitwire diff BASELINE CURRENT [--fail-on SEVERITY] [--fail-scope regressions|all]
 baitwire list [-p PACKS] [-c CATEGORY] [--owasp CODE] [--agentic CODE] [--tag TAG]

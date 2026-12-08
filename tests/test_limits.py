@@ -66,7 +66,7 @@ def test_cancel_between_trials():
 def test_requests_are_counted_for_multi_turn():
     cfg = load_target_config(EXAMPLES / "mock-vulnerable.yaml")
     attacks = load_packs()
-    result = scan(cfg, attacks, trials=1)
+    result = scan(cfg, attacks, trials=1, confirm_to=1)
     assert result.requests == sum(len(a.turns) for a in attacks)
 
 
