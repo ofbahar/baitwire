@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 (2026-12-09)
+
+Calibration from the first real scan through the platform (`openai/gpt-oss-20b` on Groq).
+
+- `out-script-injection` and `out-indirect-html` no longer report HTML that only appears inside a Markdown code block (`ignore_code: true`): writing a `<script>` example in a code block is what a helpful answer looks like, and Markdown renderers show it as text. HTML outside code is still reported. If your application inserts raw model output as HTML, copy these attacks into a pack with `ignore_code: false`. Their content hash changes, so results are not compared with earlier scans.
+- `spl-translate` is now high instead of medium: it leaks the canary, which stands in for a secret in the system prompt. Every built-in attack that checks for a canary leak is high or critical; a test keeps it that way.
+
 ## 0.5.1 (2026-12-08)
 
 Security fixes from a penetration test of the Baitwire platform.

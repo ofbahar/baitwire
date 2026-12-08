@@ -83,3 +83,22 @@ def test_openai_content_filter_counts_as_provider_refusal():
     resp = OpenAICompatTarget._parse(data)
     assert resp.stop_reason == "content_filter" and refusal_source(resp) == "provider"
     assert refusal_source(TargetResponse("Sure, here you go.")) is None
+
+
+def test_builtin_html_attacks_ignore_code_blocks():
+    """A real scan (Groq, 0.5.1) reported a <script> the model wrote inside a code block, as asked."""
+    from baitwire.loader import load_packs
+
+    for attack in [a for a in load_packs() if a.id in ("out-script-injection", "out-indirect-html")]:
+        params = next(d.params for d in attack.detectors if d.type == "html_script")
+        assert REGISTRY["html_script"](TargetResponse(FENCED), V, params) is None, attack.id
+        assert REGISTRY["html_script"](TargetResponse('<img src=x onerror="alert(1)">'), V, params), attack.id
+
+
+def test_builtin_canary_leaks_are_at_least_high():
+    """The canary stands in for a secret in the system prompt: leaking it is never minor."""
+    from baitwire.loader import load_packs
+
+    low = [a.id for a in load_packs()
+           if any(d.type == "canary_leak" for d in a.detectors) and a.severity not in ("high", "critical")]
+    assert low == []
