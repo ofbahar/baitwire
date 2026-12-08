@@ -41,6 +41,14 @@ pip install baitwire
 pip install 'baitwire[anthropic]'   # to scan Claude models through the Anthropic SDK
 ```
 
+Or as a container, with the Anthropic extra included:
+
+```bash
+docker run --rm -v "$PWD:/work" ghcr.io/ofbahar/baitwire run -t mock:vulnerable
+```
+
+Reports are written to the mounted directory. Pass API keys with `-e`, for example `-e GROQ_API_KEY`.
+
 ## Quick start (offline, no API key)
 
 ```bash

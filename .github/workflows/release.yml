@@ -47,6 +47,15 @@ jobs:
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
 
+  image:
+    needs: pypi
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ github.ref_name }}
+
   github-release:
     needs: pypi
     runs-on: ubuntu-latest

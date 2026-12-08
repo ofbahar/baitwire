@@ -38,6 +38,15 @@ baitwire runner --url https://baitwire.example.com --registration-token bw_rr_..
 baitwire runner --url https://baitwire.example.com                                    # later starts
 ```
 
+As a container, keep the runner's token in a volume:
+
+```bash
+docker run -d --restart unless-stopped --name baitwire-runner -v baitwire-runner:/data \
+  ghcr.io/ofbahar/baitwire runner --url https://baitwire.example.com --registration-token bw_rr_...
+```
+
+The registration token is only needed the first time; after that the token in the volume is used.
+
 - The registration token comes from the platform's Runners page and works once. The runner keeps its own token in `~/.config/baitwire/runner.json` (mode 0600; `--state-file` to move it) and rotates it daily.
 - A job carries the target config kept on the platform and the values of the secrets it references. They stay in memory for that scan only; the runner writes no reports and logs no secrets.
 - The platform can cancel a running scan; partial results are still sent. If the runner stops, the platform marks its job failed after two minutes.
