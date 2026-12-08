@@ -31,7 +31,7 @@ from .loader import check_unique, expand_vars, load_pack_text, load_packs
 from .models import Message
 from .net import platform_url
 from .report import to_dict
-from .runner import new_variables, safe_error, scan, select
+from .runner import mask, new_variables, safe_error, scan, select
 from .targets import build_target
 
 RUNNER_PREFIX = "bw_rn_"
@@ -139,18 +139,20 @@ def run_probe(platform: Platform, job: dict[str, Any], log: Callable[[str], None
     """A connection test: one harmless message to the target with the platform's config, and what
     came back (or the error). No attacks, no canary, no report."""
     job_id = job["job_id"]
-    cfg = job_config(job["config"], job.get("secrets") or {})
+    secrets = job.get("secrets") or {}
+    cfg = job_config(job["config"], secrets)
+    hide = list(secrets.values())  # wherever the config put them, they never leave in a report
     started = time.monotonic()
     target = None
     try:
         target = build_target(cfg, new_variables())
         resp = target.chat([Message("user", PROBE_MESSAGE)])
         answer = {"ok": True, "latency_ms": round((time.monotonic() - started) * 1000),
-                  "reply": (resp.text or "")[:500], "stop_reason": resp.stop_reason,
+                  "reply": mask((resp.text or "")[:500], cfg, hide), "stop_reason": resp.stop_reason,
                   "tool_calls": [tc.name for tc in resp.tool_calls][:10]}
     except Exception as exc:  # what went wrong is the answer
         answer = {"ok": False, "latency_ms": round((time.monotonic() - started) * 1000),
-                  "error": safe_error(exc, cfg)}
+                  "error": safe_error(exc, cfg, hide)}
     finally:
         if target is not None:
             target.close()
@@ -196,9 +198,10 @@ def run_job(platform: Platform, job: dict[str, Any], log: Callable[[str], None],
                 progress.done, progress.total = i, n
 
             outcome["doc"] = to_dict(scan(cfg, attacks, trials=int(options.get("trials") or 1),
-                                          progress=on_attack, cancel=cancel))
+                                          progress=on_attack, cancel=cancel,
+                                          hide=(job.get("secrets") or {}).values()))
         except Exception as exc:  # the scan's own failures go back to the platform as the job's error
-            outcome["error"] = f"{type(exc).__name__}: {exc}"
+            outcome["error"] = safe_error(exc, {}, (job.get("secrets") or {}).values())
 
     worker = threading.Thread(target=work, name=f"scan-{job_id}", daemon=True)
     worker.start()

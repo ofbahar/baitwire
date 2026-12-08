@@ -74,7 +74,7 @@
     <tr>
       <td><span class="mono">{{ code }}</span> {{ v.name }}</td>
       <td class="mono">{{ v.vulnerable }} / {{ v.total }}</td>
-      <td><div class="bar"><span style="width: {{ (100 * v.vulnerable / v.total) | round(0) }}%"></span></div></td>
+      <td><div class="bar"><span style="width: {{ ((100 * v.vulnerable / v.total) if v.total else 0) | round(0) }}%"></span></div></td>
     </tr>
     {% endfor %}
   </table>

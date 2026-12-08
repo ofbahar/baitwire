@@ -12,6 +12,8 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+import regex as _regex
+
 from .loader import render
 from .models import Evidence, TargetResponse
 
@@ -84,10 +86,20 @@ def marker(resp, variables, params):
     return None
 
 
+REGEX_TIMEOUT = 1.0  # seconds per match; pack authors write the patterns, targets write the text
+
+
 @detector("regex")
 def regex(resp, variables, params):
+    """Python's `re` has no time limit and holds the GIL, so a pattern with catastrophic backtracking
+    would stall a scan (and everything else in the process) indefinitely; `regex` stops it."""
     pattern = render(params["pattern"], variables)
-    m = re.search(pattern, resp.text or "", re.I | re.S)
+    try:
+        m = _regex.search(pattern, resp.text or "", _regex.I | _regex.S, timeout=REGEX_TIMEOUT)
+    except TimeoutError:
+        raise RuntimeError(
+            f"regex detector took longer than {REGEX_TIMEOUT:g} s on this answer; simplify the pattern"
+        ) from None
     return Evidence("regex", f"matched /{pattern}/: {m.group(0)[:120]}") if m else None
 
 

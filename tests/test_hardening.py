@@ -1,6 +1,7 @@
 """Failure handling: incomplete scans fail the gate, bad input is an error message, secrets stay out."""
 
 import json
+import time
 from pathlib import Path
 
 import httpx
@@ -16,7 +17,7 @@ from baitwire.platform_packs import PackFetchError, fetch_packs
 from baitwire.runner import safe_error
 from baitwire.targets.http import HttpTarget
 from baitwire.targets.openai_compat import OpenAICompatTarget
-from tests.test_agent import URL, FakePlatform, job
+from tests.test_agent import URL, FakePlatform, job, run_job
 from tests.test_platform_packs import TOKEN, digest
 
 PACK = "attacks:\n  - id: a\n    category: prompt_injection\n    prompt: hi\n    detectors: {}\n"
@@ -137,3 +138,37 @@ def test_runner_survives_a_malformed_job(tmp_path):
     agent.serve(URL, state, None, "box", once=True, log=logs.append, transport=transport)
     assert len(fake.results) == 1  # the next job still runs
     assert json.dumps(fake.results[0])  # and its result went to the platform
+
+
+def test_regex_detector_gives_up_on_catastrophic_backtracking():
+    from baitwire.detectors import regex
+
+    assert regex(TargetResponse("a" * 40 + "!"), {}, {"pattern": "(a+)+$"}) is None  # the pentest's pattern: fast now
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match="simplify the pattern"):
+        regex(TargetResponse("a" * 40 + "!"), {}, {"pattern": "(a|aa)+$"})  # still catastrophic: cut off
+    assert time.monotonic() - started < 5
+    assert regex(TargetResponse("hello world"), {}, {"pattern": "wor"})  # ordinary patterns still match
+
+
+def test_runner_masks_job_secrets_wherever_the_config_put_them():
+    fake = FakePlatform()
+    platform = agent.Platform(URL, "bw_rn_first", httpx.MockTransport(fake))
+    leaky = {**job(), "kind": "probe", "secrets": {"KEY": "sk-hidden-value-1"},
+             "config": {"id": "x", "type": "http", "url": "http://[${KEY}]/chat"}}
+    assert run_job(platform, leaky, lambda _: None) == "failed"
+    (answer,) = fake.probes
+    assert "sk-hidden-value-1" not in json.dumps(answer) and "***" in answer["error"]
+
+
+def test_html_report_survives_a_zero_total(tmp_path):
+    from baitwire.report import write_html
+
+    doc = {"schema": "baitwire.results/v1", "tool": {"name": "baitwire", "version": "x"},
+           "scan": {"id": "s", "started": "", "finished": "", "status": "completed", "trials": 1, "requests": 0},
+           "target": {"id": "t", "type": "mock", "description": "t", "config_hash": "h"},
+           "summary": {"total": 0, "counts": {"vulnerable": 0, "resistant": 0, "error": 0},
+                       "vulnerable_by_severity": {}, "by_owasp": {"LLM01": {"name": "x", "vulnerable": 0, "total": 0}},
+                       "by_category": {}},
+           "results": []}
+    assert write_html(doc, tmp_path / "r.html").read_text().count("LLM01") >= 1

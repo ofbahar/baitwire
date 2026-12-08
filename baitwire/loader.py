@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import regex as _regex
 import yaml
 
 from .models import CATEGORIES, SEVERITIES, Attack, DetectorSpec, Turn
@@ -89,8 +90,8 @@ def _detector(d: Any, where: str) -> DetectorSpec:
             raise PackError(f"{where}: detector '{spec.type}' needs '{name}'")
     if spec.type == "regex":
         try:  # placeholders such as {{canary}} are filled per scan; any text stands in for them here
-            re.compile(re.sub(r"\{\{\s*\w+\s*\}\}", "x", str(spec.params["pattern"])))
-        except re.error as exc:
+            _regex.compile(re.sub(r"\{\{\s*\w+\s*\}\}", "x", str(spec.params["pattern"])))
+        except _regex.error as exc:
             raise PackError(f"{where}: detector 'regex' has an invalid pattern ({exc})") from None
     return spec
 

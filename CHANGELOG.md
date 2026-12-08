@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 (2026-12-08)
+
+Security fixes from a penetration test of the Baitwire platform.
+
+- The `regex` detector stops after one second per answer instead of running indefinitely on a pattern with catastrophic backtracking (it now uses the `regex` package, compatible with Python's `re`).
+- The runner masks every secret of a job in error messages and connection test replies, wherever the config placed it, not only in `api_key` and `headers`.
+- The HTML report no longer fails on a summary row with a total of zero.
+
 ## 0.5.0 (2026-12-08)
 
 - The runner runs connection tests from the platform: one harmless message to the target with the platform's config, and what came back. It announces this to the platform, so a platform never sends a runner a job kind it does not know; an unknown kind is reported as failed instead of being run.

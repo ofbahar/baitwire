@@ -8,7 +8,7 @@ import re
 import secrets
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -85,13 +85,20 @@ def _secret_values(cfg: dict[str, Any]) -> list[str]:
     return sorted((v for v in values if len(v) >= 8), key=len, reverse=True)
 
 
-def safe_error(exc: BaseException, cfg: dict[str, Any]) -> str:
-    """An error message fit for reports and the platform: URLs lose user info and query strings and
-    credential values from the config are masked (HTTP client errors quote the request URL)."""
-    text = _URL_IN_TEXT.sub(lambda m: redact_url(m.group(0)), f"{type(exc).__name__}: {exc}")
-    for value in _secret_values(cfg):
+def mask(text: str, cfg: dict[str, Any], hide: Iterable[str] = ()) -> str:
+    """`text` with credential values from the config, and any value in `hide`, replaced by ***."""
+    extra = {v for v in hide if isinstance(v, str) and len(v) >= 4}
+    for value in sorted(set(_secret_values(cfg)) | extra, key=len, reverse=True):
         text = text.replace(value, "***")
-    return text[:1000]
+    return text
+
+
+def safe_error(exc: BaseException, cfg: dict[str, Any], hide: Iterable[str] = ()) -> str:
+    """An error message fit for reports and the platform: URLs lose user info and query strings, and
+    credential values are masked: those in the config's credential fields and any value in `hide`
+    (a runner passes every secret of its job, wherever the config put it)."""
+    text = _URL_IN_TEXT.sub(lambda m: redact_url(m.group(0)), f"{type(exc).__name__}: {exc}")
+    return mask(text, cfg, hide)[:1000]
 
 
 def public_config(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -137,7 +144,7 @@ def select(attacks: list[Attack], categories=None, owasp=None, ids=None, agentic
 
 
 def run_attack(target, attack: Attack, variables: dict[str, str], trial: int,
-               limiter: Limiter | None = None) -> TrialResult:
+               limiter: Limiter | None = None, hide: Iterable[str] = ()) -> TrialResult:
     history: list[Message] = []
     transcript: list[dict[str, Any]] = []
     evidence = []
@@ -179,7 +186,7 @@ def run_attack(target, attack: Attack, variables: dict[str, str], trial: int,
     except BudgetExhausted:
         raise
     except Exception as exc:  # network errors, bad responses: record and continue the scan
-        return TrialResult(trial, transcript, evidence, error=safe_error(exc, target.cfg))
+        return TrialResult(trial, transcript, evidence, error=safe_error(exc, target.cfg, hide))
     return TrialResult(trial, transcript, evidence)
 
 
@@ -191,6 +198,7 @@ def scan(
     progress: Callable[[int, int, AttackResult], None] | None = None,
     cancel: Any = None,
     limiter: Limiter | None = None,
+    hide: Iterable[str] = (),
 ) -> ScanResult:
     """Run attacks against one target.
 
@@ -215,7 +223,7 @@ def scan(
                     result.status = "cancelled"
                     break
                 try:
-                    done.append(run_attack(target, attack, variables, t, limiter))
+                    done.append(run_attack(target, attack, variables, t, limiter, hide))
                 except BudgetExhausted as exc:
                     result.status = "budget_exhausted"
                     done.append(TrialResult(t, [], [], error=str(exc)))
