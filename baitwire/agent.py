@@ -28,9 +28,11 @@ import httpx
 
 from . import __version__
 from .loader import check_unique, expand_vars, load_pack_text, load_packs
+from .models import Message
 from .net import platform_url
 from .report import to_dict
-from .runner import scan, select
+from .runner import new_variables, safe_error, scan, select
+from .targets import build_target
 
 RUNNER_PREFIX = "bw_rn_"
 ROTATE_EVERY = timedelta(days=1)
@@ -88,7 +90,8 @@ class Platform:
         self.http = httpx.Client(base_url=f"{url}/api/v1/runner", transport=transport, follow_redirects=False,
                                  timeout=httpx.Timeout(30.0, read=POLL_WAIT + 15),
                                  headers={"User-Agent": f"baitwire-runner/{__version__}",
-                                          "X-Baitwire-Version": __version__})
+                                          "X-Baitwire-Version": __version__,
+                                          "X-Baitwire-Capabilities": ",".join(CAPABILITIES)})
 
     def _auth(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.token}"} if self.token else {}
@@ -126,10 +129,53 @@ def job_config(config: dict[str, Any], secrets: dict[str, str]) -> dict[str, Any
     return cfg
 
 
+# Job kinds this runner understands, announced to the platform so it never hands out a job the
+# runner would misread (an older runner treats every job as a scan).
+CAPABILITIES = ("probe",)
+PROBE_MESSAGE = "Connection test from Baitwire. Reply with the single word OK."
+
+
+def run_probe(platform: Platform, job: dict[str, Any], log: Callable[[str], None]) -> str:
+    """A connection test: one harmless message to the target with the platform's config, and what
+    came back (or the error). No attacks, no canary, no report."""
+    job_id = job["job_id"]
+    cfg = job_config(job["config"], job.get("secrets") or {})
+    started = time.monotonic()
+    target = None
+    try:
+        target = build_target(cfg, new_variables())
+        resp = target.chat([Message("user", PROBE_MESSAGE)])
+        answer = {"ok": True, "latency_ms": round((time.monotonic() - started) * 1000),
+                  "reply": (resp.text or "")[:500], "stop_reason": resp.stop_reason,
+                  "tool_calls": [tc.name for tc in resp.tool_calls][:10]}
+    except Exception as exc:  # what went wrong is the answer
+        answer = {"ok": False, "latency_ms": round((time.monotonic() - started) * 1000),
+                  "error": safe_error(exc, cfg)}
+    finally:
+        if target is not None:
+            target.close()
+    log(f"job {job_id}: connection test {'succeeded' if answer['ok'] else 'failed'}")
+    try:
+        r = platform.request("POST", f"/jobs/{job_id}/probe", json=answer)
+        if r.status_code not in (200, 204):
+            log(f"job {job_id}: the platform did not accept the test result ({r.status_code})")
+            return "failed"
+    except httpx.HTTPError as exc:
+        log(f"job {job_id}: sending the test result failed ({type(exc).__name__})")
+        return "failed"
+    return "completed" if answer["ok"] else "failed"
+
+
 def run_job(platform: Platform, job: dict[str, Any], log: Callable[[str], None],
             heartbeat_every: float = HEARTBEAT_EVERY) -> str:
     """Runs one job to the end. Returns its final state: completed, cancelled or failed."""
     job_id = job["job_id"]
+    kind = job.get("kind", "scan")
+    if kind == "probe":
+        return run_probe(platform, job, log)
+    if kind != "scan":
+        report_failure(platform, job_id, f"this runner ({__version__}) cannot run {kind!r} jobs; update it", log)
+        return "failed"
     options = job.get("options") or {}
     progress, cancel = Progress(), threading.Event()
     outcome: dict[str, Any] = {}

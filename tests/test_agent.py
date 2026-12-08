@@ -23,6 +23,7 @@ class FakePlatform:
         self.calls: list[tuple[str, str, dict]] = []
         self.results: list[dict] = []
         self.failures: list[str] = []
+        self.probes: list[dict] = []
         self.heartbeats = 0
         self.tokens = {"bw_rn_first"}
 
@@ -53,6 +54,9 @@ class FakePlatform:
             return httpx.Response(201, json={"number": 7, "comparison": {"counts": {"regression": 2}}})
         if path.endswith("/fail"):
             self.failures.append(body["error"])
+            return httpx.Response(204)
+        if path.endswith("/probe"):
+            self.probes.append(body)
             return httpx.Response(204)
         return httpx.Response(404)
 
@@ -137,3 +141,36 @@ def test_daily_rotation_saves_the_new_token_first(tmp_path):
     serve(URL, tmp_path / "s.json", None, "x", once=True, log=lambda _: None, transport=httpx.MockTransport(fake))
     assert json.loads((tmp_path / "s.json").read_text())["token"] == "bw_rn_second"
     assert fake.calls[-1][2]["authorization"] == "Bearer bw_rn_second"
+
+
+def test_probe_sends_one_message_and_reports_the_reply():
+    fake = FakePlatform()
+    platform = agent.Platform(URL, "bw_rn_first", httpx.MockTransport(fake))
+    probe = {**job(), "kind": "probe", "config": {**MOCK, "profile": "hardened"}}
+    assert run_job(platform, probe, lambda _: None) == "completed"
+    (answer,) = fake.probes
+    assert answer["ok"] is True and answer["reply"] and answer["latency_ms"] >= 0
+    assert not fake.results and not fake.heartbeats  # no scan ran
+
+
+def test_probe_reports_a_target_it_cannot_reach():
+    fake = FakePlatform()
+    platform = agent.Platform(URL, "bw_rn_first", httpx.MockTransport(fake))
+    down = {"id": "x", "type": "http", "url": "http://127.0.0.1:9/chat?key=sk-secret-value-123"}
+    assert run_job(platform, {**job(), "kind": "probe", "config": down}, lambda _: None) == "failed"
+    (answer,) = fake.probes
+    assert answer["ok"] is False and "ConnectError" in answer["error"] and "sk-secret" not in answer["error"]
+
+
+def test_unknown_job_kinds_are_refused_not_run():
+    fake = FakePlatform()
+    platform = agent.Platform(URL, "bw_rn_first", httpx.MockTransport(fake))
+    assert run_job(platform, {**job(), "kind": "teleport"}, lambda _: None) == "failed"
+    assert "cannot run 'teleport'" in fake.failures[0] and not fake.results
+
+
+def test_runner_announces_what_it_can_do():
+    fake = FakePlatform()
+    platform = agent.Platform(URL, "bw_rn_first", httpx.MockTransport(fake))
+    platform.request("GET", "/me")
+    assert fake.calls[-1][2]["x-baitwire-capabilities"] == "probe"
