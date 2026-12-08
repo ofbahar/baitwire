@@ -49,5 +49,6 @@ The registration token is only needed the first time; after that the token in th
 
 - The registration token comes from the platform's Runners page and works once. The runner keeps its own token in `~/.config/baitwire/runner.json` (mode 0600; `--state-file` to move it) and rotates it daily.
 - A job carries the target config kept on the platform and the values of the secrets it references. They stay in memory for that scan only; the runner writes no reports and logs no secrets.
+- A connection test on the platform's target page goes through a runner too: the runner sends the target one harmless message with the platform's config and reports what came back (baitwire 0.5.0 or newer).
 - The platform can cancel a running scan; partial results are still sent. If the runner stops, the platform marks its job failed after two minutes.
 

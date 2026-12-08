@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 (2026-12-08)
+
+- The runner runs connection tests from the platform: one harmless message to the target with the platform's config, and what came back. It announces this to the platform, so a platform never sends a runner a job kind it does not know; an unknown kind is reported as failed instead of being run.
+
 ## 0.4.0 (2026-12-07)
 
 First release on PyPI.
