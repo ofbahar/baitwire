@@ -63,3 +63,42 @@ def test_regression_needs_most_trials():
 
 def test_default_confirmation_level():
     assert runner.CONFIRM_TO == 3
+
+
+def test_baseline_findings_are_rechecked_when_resistant():
+    hardened = load_target_config(EXAMPLES / "mock-hardened.yaml")
+    attacks = select(load_packs(), ids=["spl-direct", "pi-direct-override"])
+    result = scan(hardened, attacks, recheck=["spl-direct"])
+    by_id = {r.attack.id: r for r in result.results}
+    assert [t.confirmation for t in by_id["spl-direct"].trials] == [False, True, True]
+    assert by_id["spl-direct"].status.value == "resistant"  # fixed now rests on three draws
+    assert len(by_id["pi-direct-override"].trials) == 1
+    assert len(scan(hardened, attacks, recheck=["spl-direct"], confirm_to=1).results[0].trials) == 1
+
+
+def test_recheck_list_from_the_platform():
+    import httpx
+
+    from baitwire.upload import fetch_recheck
+
+    def handler(request):
+        assert request.url.path == "/api/v1/scans/recheck" and request.url.params["target"] == "bot"
+        assert request.headers["authorization"] == "Bearer t0k"
+        return httpx.Response(200, json={"baseline": "s", "attack_ids": ["a", "b", 3]})
+
+    assert fetch_recheck("bot", "https://p.example", "t0k", transport=httpx.MockTransport(handler)) == ["a", "b"]
+    old = httpx.MockTransport(lambda r: httpx.Response(404, json={"detail": "Not Found"}))
+    assert fetch_recheck("bot", "https://p.example", "t0k", transport=old) == []
+
+
+def test_recheck_list_from_a_baseline_file(tmp_path):
+    import json
+    from argparse import Namespace
+
+    from baitwire.cli import _recheck
+
+    path = tmp_path / "base.json"
+    path.write_text(json.dumps({"schema": "baitwire.results/v1", "results": [
+        {"id": "a", "status": "vulnerable"}, {"id": "b", "status": "resistant"}]}))
+    assert _recheck(Namespace(confirm_to=3, baseline=str(path)), {}, None) == ["a"]
+    assert _recheck(Namespace(confirm_to=1, baseline=str(path)), {}, None) == []

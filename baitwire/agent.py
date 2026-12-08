@@ -200,6 +200,7 @@ def run_job(platform: Platform, job: dict[str, Any], log: Callable[[str], None],
             outcome["doc"] = to_dict(scan(cfg, attacks, trials=int(options.get("trials") or 1),
                                           progress=on_attack, cancel=cancel,
                                           confirm_to=int(options.get("confirm_to") or CONFIRM_TO),
+                                          recheck=[str(x) for x in options.get("recheck") or []],
                                           hide=(job.get("secrets") or {}).values()))
         except Exception as exc:  # the scan's own failures go back to the platform as the job's error
             outcome["error"] = safe_error(exc, {}, (job.get("secrets") or {}).values())

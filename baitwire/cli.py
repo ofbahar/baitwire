@@ -22,7 +22,7 @@ from .platform_packs import PackFetchError, fetch_packs
 from .report import to_dict, write_html, write_json
 from .report.formats import write_junit, write_sarif
 from .runner import CONFIRM_TO, scan, select, summarize
-from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, upload
+from .upload import PlatformUnavailable, UploadConfigError, UploadRejected, check_config, fetch_recheck, upload
 
 FORMATS = ("json", "html", "sarif", "junit")
 # exit codes: 0 passed, 1 findings fail the gate, 2 usage or configuration error,
@@ -83,6 +83,23 @@ def _platform_packs(args) -> list:
     return attacks
 
 
+def _recheck(args, cfg: dict, platform: tuple[str, str] | None) -> list[str]:
+    """Attacks vulnerable in the baseline: rechecked so that "fixed" rests on more than one draw."""
+    if args.confirm_to <= 1:
+        return []
+    if platform is not None:
+        try:
+            return fetch_recheck(str(cfg.get("id")), *platform)
+        except (PlatformUnavailable, UploadRejected) as exc:
+            print(f"note: could not get the baseline's findings from the platform ({exc}); "
+                  "resistant attacks get one trial", file=sys.stderr)
+            return []
+    if args.baseline:
+        doc = _baseline(Path(args.baseline))
+        return [r["id"] for r in doc.get("results", []) if r.get("status") == "vulnerable"]
+    return []
+
+
 def cmd_run(args) -> int:
     cfg = load_target_config(Path(args.target))
     try:
@@ -101,6 +118,7 @@ def cmd_run(args) -> int:
         except UploadConfigError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
+    recheck = _recheck(args, cfg, platform)
     print(f"baitwire {__version__} · {len(attacks)} attacks × {args.trials} trial(s) · target: {args.target}\n")
     start = time.monotonic()
 
@@ -125,7 +143,7 @@ def cmd_run(args) -> int:
     previous = signal.signal(signal.SIGINT, interrupted)
     try:
         result = scan(cfg, attacks, trials=args.trials, progress=progress, cancel=stop,
-                      confirm_to=args.confirm_to)
+                      confirm_to=args.confirm_to, recheck=recheck)
     finally:
         signal.signal(signal.SIGINT, previous)
     if result.status != "completed":

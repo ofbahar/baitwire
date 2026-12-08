@@ -106,3 +106,27 @@ def upload(doc: dict[str, Any], base_url: str, token: str, *, transport: httpx.B
                                      "use its final https URL")
             raise UploadRejected(f"the platform rejected the scan (HTTP {r.status_code}: {_detail(r)})")
     raise PlatformUnavailable(f"could not reach the platform after {ATTEMPTS} attempts ({last})")
+
+
+def fetch_recheck(target_id: str, base_url: str, token: str, *, transport: httpx.BaseTransport | None = None,
+                  timeout: float = 15.0) -> list[str]:
+    """Attacks that were vulnerable in the platform's baseline for this target, to recheck before
+    calling them fixed. Empty when the platform does not know the target or is older than this
+    endpoint; raises PlatformUnavailable when it cannot be reached."""
+    headers = {"Authorization": f"Bearer {token}", "User-Agent": f"baitwire/{__version__}"}
+    try:
+        with httpx.Client(transport=transport, timeout=timeout, follow_redirects=False) as client:
+            r = client.get(f"{base_url}/api/v1/scans/recheck", params={"target": target_id}, headers=headers)
+    except httpx.HTTPError as exc:
+        raise PlatformUnavailable(f"{type(exc).__name__}: {exc}") from None
+    if r.status_code == 404:
+        return []
+    if r.status_code in (401, 403):
+        raise UploadRejected(f"the platform refused the token (HTTP {r.status_code}: {_detail(r)})")
+    if r.status_code != 200:
+        raise PlatformUnavailable(f"HTTP {r.status_code}: {_detail(r)}")
+    try:
+        ids = r.json().get("attack_ids", [])
+    except (ValueError, AttributeError):
+        return []
+    return [str(x) for x in ids if isinstance(x, str)][:1000]

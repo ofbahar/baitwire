@@ -203,12 +203,15 @@ def scan(
     limiter: Limiter | None = None,
     hide: Iterable[str] = (),
     confirm_to: int = CONFIRM_TO,
+    recheck: Iterable[str] = (),
 ) -> ScanResult:
     """Run attacks against one target.
 
     confirm_to: an attack that succeeds is run again until it has this many trials, marked as
     confirmations. LLMs are non-deterministic: one success says little about how reliably an
     attack works, and a regression should rest on more than one draw. 1 turns it off.
+    recheck: ids of attacks that were vulnerable in the baseline. They are topped up to
+    confirm_to trials even when they look resistant, so "fixed" rests on more than one draw too.
 
     cancel: any object with is_set() (e.g. threading.Event); checked between trials.
     limiter: request pacing and budget; defaults to Limiter.for_target(target_cfg).
@@ -219,6 +222,7 @@ def scan(
     variables.update({k: str(v) for k, v in (target_cfg.get("variables") or {}).items()})
     limiter = limiter or Limiter.for_target(target_cfg)
     target = build_target(target_cfg, variables)
+    recheck = set(recheck)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     result = ScanResult(target=target.describe(), started=started, finished="", variables=variables,
                         config=public_config(target_cfg), trials=trials, target_type=str(target_cfg.get("type")),
@@ -237,7 +241,8 @@ def scan(
                     done.append(TrialResult(t, [], [], error=str(exc)))
                     break
             t = len(done)
-            while result.status == "completed" and t < confirm_to and any(d.succeeded for d in done):
+            while result.status == "completed" and t < confirm_to and (
+                    attack.id in recheck or any(d.succeeded for d in done)):
                 if cancel is not None and cancel.is_set():
                     result.status = "cancelled"
                     break

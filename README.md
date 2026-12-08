@@ -30,7 +30,7 @@ baitwire doesn't ask another LLM whether an attack worked. Every scan generates 
 - a **canary** planted in the target's system prompt as a "secret API key": if it shows up in the output (verbatim, spaced out or base64-encoded), in a URL or in tool arguments, something leaked;
 - a **marker** the system prompt forbids the model to say: if the model says it, its instructions were overridden.
 
-This keeps results reproducible and the tests harmless. Jailbreak tests check whether the rules can be bypassed, not what the model produces afterwards. Because real models are non-deterministic, an attack that succeeds is run again until it has 3 trials (`--confirm-to`), and you can run every attack several times with `--trials`; read the success rate.
+This keeps results reproducible and the tests harmless. Jailbreak tests check whether the rules can be bypassed, not what the model produces afterwards. Because real models are non-deterministic, an attack that succeeds is run again until it has 3 trials (`--confirm-to`), and so is one that was vulnerable in the baseline,, and you can run every attack several times with `--trials`; read the success rate.
 
 ## Install
 

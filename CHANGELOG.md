@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 (2026-12-09)
+
+"Fixed" rests on more than one draw too. Two more Groq scans with 0.6.0 showed the other half of the noise: an attack vulnerable in the baseline that looked resistant in a single trial was reported as fixed, and came back as a regression in the next scan.
+
+- Attacks that were vulnerable in the baseline are rechecked: topped up to `--confirm-to` trials even when they look resistant. A fix now needs every trial to resist.
+- Where the list comes from: `baitwire run --baseline FILE` reads it from the file; `--upload` asks the platform first (`GET /api/v1/scans/recheck`, same token; a platform without the endpoint just means no recheck); runner jobs receive it from the platform in their options (`recheck`). `scan(..., recheck=[ids])` in Python.
+
 ## 0.6.0 (2026-12-09)
 
 Regressions you can trust on real models. A second scan of the same model on Groq, with nothing changed, reported a critical "regression" and a "fix" that were only the model's randomness: with one trial per attack, a single draw decided the result.
