@@ -18,7 +18,7 @@ import httpx
 from ..loader import render
 from ..models import Message, TargetResponse, ToolCall
 from ..net import redact_url
-from .base import Target
+from .base import Target, send_limited
 
 
 def _dig(data: Any, path: str | None) -> Any:
@@ -62,7 +62,7 @@ class HttpTarget(Target):
         message = history[-1].content
         prior = [{"role": m.role, "content": m.content} for m in history[:-1]]
         body = self._fill(self.body, message, prior)
-        resp = self.client.request(self.method, self.url, json=body)
+        resp = send_limited(self.client, self.method, self.url, self.max_response_bytes, json=body)
         resp.raise_for_status()
         data = resp.json()
         text = _dig(data, self.response_path)

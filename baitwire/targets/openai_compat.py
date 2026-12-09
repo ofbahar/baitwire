@@ -10,7 +10,7 @@ import httpx
 
 from ..models import Message, TargetResponse, ToolCall
 from ..net import redact_url
-from .base import Target
+from .base import Target, send_limited
 
 
 def _tool_schema(tool: dict[str, Any] | str) -> dict[str, Any]:
@@ -76,7 +76,7 @@ class OpenAICompatTarget(Target):
         url = f"{self.base_url}/chat/completions"
         delay = 2.0
         for attempt in range(self.max_retries + 1):
-            resp = self.client.post(url, json=self._payload(history))
+            resp = send_limited(self.client, "POST", url, self.max_response_bytes, json=self._payload(history))
             if resp.status_code == 429 or resp.status_code >= 500:
                 if attempt == self.max_retries:
                     resp.raise_for_status()

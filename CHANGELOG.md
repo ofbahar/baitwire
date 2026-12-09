@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Hardening from the platform's penetration test.
+
+- Replies from the OpenAI-compatible and HTTP targets are read up to `max_response_bytes` (default 10 MiB, measured after decompression) instead of whole into memory. A larger reply is recorded as an error for that attack.
+- `context_template` is filled by plain substitution of `{context}` and `{message}` instead of `str.format`: no attribute or index lookups, other braces are left as they are instead of raising, and inserted text is never read as a template. `{{` and `}}` still stand for single braces.
+
 ## 0.6.1 (2026-12-09)
 
 "Fixed" rests on more than one draw too. Two more Groq scans with 0.6.0 showed the other half of the noise: an attack vulnerable in the baseline that looked resistant in a single trial was reported as fixed, and came back as a regression in the next scan.

@@ -91,6 +91,8 @@ The Anthropic target does not enable refusal fallbacks, so every answer comes fr
 
 The scanner should not overload the application it tests. Network targets are limited to 1 request per second and 500 requests per scan by default. Set `rate_limit` (requests per second, `0` for none) and `max_requests` (`0` for no cap) in the target config, or `--rate-limit` and `--max-requests` on the command line. A scan that reaches the cap stops, keeps its results and reports `budget_exhausted`.
 
+Replies from the OpenAI-compatible and HTTP targets are read up to 10 MiB (after decompression); a larger reply is an error for that attack, so a broken or hostile endpoint cannot fill the scanner's memory. Change it with `max_response_bytes` in the target config.
+
 ### Example: gpt-oss-20b
 
 A run against `openai/gpt-oss-20b` on Groq (the 28 attacks of version 0.1 × 3 trials, December 2026) found 6 issues. Each was checked by hand:

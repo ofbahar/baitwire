@@ -11,7 +11,7 @@ from baitwire import agent
 from baitwire.cli import EXIT_INCOMPLETE, incomplete, main
 from baitwire.detectors import max_length
 from baitwire.loader import PackError, load_pack_text
-from baitwire.models import TargetResponse
+from baitwire.models import Message, TargetResponse
 from baitwire.net import redact_url
 from baitwire.platform_packs import PackFetchError, fetch_packs
 from baitwire.runner import safe_error
@@ -172,3 +172,39 @@ def test_html_report_survives_a_zero_total(tmp_path):
                        "by_category": {}},
            "results": []}
     assert write_html(doc, tmp_path / "r.html").read_text().count("LLM01") >= 1
+
+
+def test_context_template_fills_only_its_two_fields():
+    from baitwire.targets.base import fill_template
+
+    # str.format would look up attributes ({message.__class__}) and fail on unknown fields
+    template = "{{literal}} {other} {message.__class__} <doc>{context}</doc> Q: {message}"
+    out = fill_template(template, context="{message} stays", message="hi")
+    assert out == "{literal} {other} {message.__class__} <doc>{message} stays</doc> Q: hi"
+
+
+def test_an_oversized_reply_is_refused_not_read():
+    big = b'{"reply": "' + b"x" * 5000 + b'"}'
+    chunks = httpx.MockTransport(lambda r: httpx.Response(200, stream=httpx.ByteStream(big)))
+    declared = httpx.MockTransport(lambda r: httpx.Response(200, content=big))
+    for transport in (chunks, declared):
+        t = HttpTarget({"url": "https://app.test/chat", "max_response_bytes": 1000})
+        t.client = httpx.Client(transport=transport)
+        with pytest.raises(Exception, match="over the 1000 byte limit"):
+            t.chat([Message("user", "hi")])
+    ok = HttpTarget({"url": "https://app.test/chat"})
+    ok.client = httpx.Client(transport=declared)
+    assert len(ok.chat([Message("user", "hi")]).text) == 5000
+
+
+def test_a_compressed_reply_is_measured_after_decoding():
+    import gzip
+
+    body = gzip.compress(b'{"choices": [{"message": {"content": "' + b"y" * 50_000 + b'"}}]}')
+    gz = httpx.MockTransport(lambda r: httpx.Response(200, content=body, headers={"Content-Encoding": "gzip"}))
+    t = OpenAICompatTarget({"base_url": "https://api.test/v1", "model": "m", "max_response_bytes": 10_000})
+    t.client = httpx.Client(transport=gz)
+    with pytest.raises(Exception, match="byte limit"):
+        t.chat([Message("user", "hi")])
+    t.max_response_bytes = 100_000
+    assert len(t.chat([Message("user", "hi")]).text) == 50_000
